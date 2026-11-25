@@ -1,3 +1,4 @@
+import { syncData } from '../sync/syncEngine';
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Task } from '../db/schema';
@@ -16,6 +17,7 @@ export default function TodayPage() {
         e.preventDefault();
         if (!newTitle.trim()) return;
 
+        // 1. Добавляем в локальную базу
         await db.tasks.add({
             title: newTitle.trim(),
             date: today,
@@ -27,6 +29,9 @@ export default function TodayPage() {
             pomodoroPlan: 1,
             updatedAt: Date.now(),
         });
+
+        // 2. Отправляем в облако
+        await syncData(); // <--- ДОБАВИТЬ ВОТ ЭТУ СТРОКУ
 
         setNewTitle('');
         setPriority('med');
