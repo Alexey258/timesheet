@@ -1,9 +1,10 @@
 import Dexie, { type Table } from 'dexie';
 
+
 export interface BaseEntity {
-    id?: number;
+    id: string; // <--- ТЕПЕРЬ UUID (строка)
     updatedAt: number;
-    deletedAt?: number;
+    deletedAt?: number; // <--- Для soft-delete
 }
 
 export interface Goal extends BaseEntity {
@@ -11,24 +12,25 @@ export interface Goal extends BaseEntity {
     year: number;
     direction: string;
     isDone: boolean;
+    parentId?: string; // <--- НОВОЕ: ID родительской цели (если есть)
 }
 
 export interface MonthPlan extends BaseEntity {
     title: string;
     month: string;
-    goalId?: number;
+    goalId?: string;
     isDone: boolean;
 }
 
-// НОВОЕ: Сама серия (правило повторения)
 export interface RecurringSeries extends BaseEntity {
     title: string;
-    rule: 'daily' | 'weekly'; // Пока поддерживаем только ежедневно и еженедельно
-    startDate: string;        // Когда начинается
-    endDate?: string;         // Когда заканчивается (опционально)
+    rule: 'daily' | 'weekly';
+    startDate: string;
+    endDate?: string;
     priority: 'low' | 'med' | 'high';
 }
 
+// Найдите интерфейс Task и добавьте в него:
 export interface Task extends BaseEntity {
     title: string;
     date: string;
@@ -38,35 +40,58 @@ export interface Task extends BaseEntity {
     isFocus: boolean;
     pomodoroDone: number;
     pomodoroPlan: number;
-    monthPlanId?: number;
+    monthPlanId?: string;
+    seriesId?: string;
+    isOccurrenceCancelled?: boolean;
 
-    // НОВОЕ: Связь с серией
-    seriesId?: number;
-    isOccurrenceCancelled?: boolean; // Флаг: отменено ли именно это вхождение
+    // НОВОЕ:
+    emoji?: string;       // Стикер/эмодзи
+    imageUrl?: string;    // Ссылка на картинку
 }
-// НОВОЕ: Сессия Pomodoro
+
 export interface PomodoroSession extends BaseEntity {
-    taskId?: number;
-    durationMin: number; // Фактическая длительность
-    completedAt: string; // Дата и время завершения
+    taskId?: string;
+    durationMin: number;
+    completedAt: string;
+}
+
+// <--- НОВОЕ: Очередь синхронизации (Outbox)
+export interface SyncQueueItem {
+    id?: number; // автоинкремент
+    tableName: 'tasks' | 'goals' | 'monthPlans' | 'recurringSeries' | 'sessions';
+    recordId: string;
+    action: 'upsert' | 'delete';
+    timestamp: number;
 }
 
 class TimeSheetDB extends Dexie {
-    tasks!: Table<Task, number>;
-    goals!: Table<Goal, number>;
-    monthPlans!: Table<MonthPlan, number>;
-    recurringSeries!: Table<RecurringSeries, number>;
-    sessions!: Table<PomodoroSession, number>; // <--- Новая таблица
+    tasks!: Table<Task, string>; // <--- Теперь первичный ключ string (UUID)
+    goals!: Table<Goal, string>;
+    monthPlans!: Table<MonthPlan, string>;
+    recurringSeries!: Table<RecurringSeries, string>;
+    sessions!: Table<PomodoroSession, string>;
+    syncQueue!: Table<SyncQueueItem, number>; // <--- Новая таблица
 
     constructor() {
         super('TimeSheetDB');
-        // Версия 5
-        this.version(5).stores({
-            tasks: '++id, date, isDone, priority, monthPlanId, seriesId',
-            goals: '++id, year, direction',
-            monthPlans: '++id, month, goalId',
-            recurringSeries: '++id, startDate',
-            sessions: '++id, taskId, completedAt' // <--- Добавили в схему
+        // Версия 6 - переход на UUID и очередь
+        this.version(6).stores({
+            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt',
+            goals: 'id, year, direction, deletedAt',
+            monthPlans: 'id, month, goalId, deletedAt',
+            recurringSeries: 'id, startDate, deletedAt',
+            sessions: 'id, taskId, completedAt, deletedAt',
+            syncQueue: '++id, tableName, recordId' // <--- Добавили очередь
+        });
+
+        // Версия 7 - добавлен составной индекс [date+seriesId] для оптимизации запросов
+        this.version(7).stores({
+            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
+            goals: 'id, year, direction, deletedAt',
+            monthPlans: 'id, month, goalId, deletedAt',
+            recurringSeries: 'id, startDate, deletedAt',
+            sessions: 'id, taskId, completedAt, deletedAt',
+            syncQueue: '++id, tableName, recordId'
         });
     }
 }

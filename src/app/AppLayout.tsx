@@ -1,68 +1,64 @@
-import { NavLink, Outlet } from 'react-router-dom';
-import ReminderManager from '../components/ReminderManager';
-
-const nav = [
-    { to: '/', label: 'Сегодня', icon: '☀️', end: true },
-    { to: '/calendar', label: 'Календарь', icon: '📅' },
-    { to: '/week', label: 'Неделя', icon: '🗓' },
-    { to: '/month', label: 'Месяц', icon: '📆' },
-    { to: '/year', label: 'Год', icon: '🎯' },
-    { to: '/pomodoro', label: 'Pomodoro', icon: '🍅' },
-    { to: '/stats', label: 'Статистика', icon: '📊' },
-    { to: '/settings', label: 'Настройки', icon: '⚙️' },
-    { to: '/help', label: 'Помощь', icon: '❓' },
-    { to: '/series', label: 'Серии', icon: '🔁' },
-];
+import { useEffect } from 'react';
+import { Outlet, NavLink } from 'react-router-dom';
+import { useTimerStore } from '../stores/timerStore';
+import FloatingTimer from '../components/FloatingTimer';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../db/schema';
+import { materializeSeries } from '../domain/recurrence';
 
 export default function AppLayout() {
-    return (
-        <div className="flex h-full">
-            {/* Добавили невидимый компонент для напоминаний */}
-            <ReminderManager />
+    const tick = useTimerStore(state => state.tick);
 
-            {/* Боковое меню — десктоп */}
-            <aside className="hidden md:flex md:flex-col w-56 border-r border-slate-200 bg-white p-4 gap-1">
-                <div className="text-lg font-semibold px-2 py-3">⏱ Таймшит</div>
-                {nav.map((item) => (
-                    <NavLink
-                        key={item.to}
-                        to={item.to}
-                        end={item.end}
-                        className={({ isActive }) =>
-                            `flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${isActive
-                                ? 'bg-slate-900 text-white'
-                                : 'text-slate-700 hover:bg-slate-100'
-                            }`
-                        }
-                    >
-                        <span>{item.icon}</span>
-                        <span>{item.label}</span>
-                    </NavLink>
-                ))}
+    // 1. Глобальный тик таймера (раз в секунду)
+    useEffect(() => {
+        const interval = setInterval(() => {
+            tick();
+        }, 1000);
+        return () => clearInterval(interval);
+    }, [tick]);
+
+    // 2. Автогенерация повторяющихся задач
+    const seriesList = useLiveQuery(() => db.recurringSeries.toArray()) || [];
+
+    useEffect(() => {
+        const generateRecurringTasks = async () => {
+            const today = new Date();
+            for (const series of seriesList) {
+                // При каждом запуске генерируем задачи на 7 дней вперед от сегодня
+                await materializeSeries(series, today, 30);
+            }
+        };
+        if (seriesList.length > 0) {
+            generateRecurringTasks();
+        }
+    }, [seriesList.length]);
+
+    return (
+        <div className="flex h-screen bg-slate-50 relative">
+            {/* Боковое меню */}
+            <aside className="w-64 bg-white border-r border-slate-200 p-4 flex flex-col gap-2 z-10">
+                <h1 className="text-xl font-bold mb-4 flex items-center gap-2">
+                    <span>⏱</span> Таймшит
+                </h1>
+
+                <NavLink to="/" className={({ isActive }) => `p-2 rounded-lg ${isActive ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>☀️ Сегодня</NavLink>
+                <NavLink to="/calendar" className={({ isActive }) => `p-2 rounded-lg ${isActive ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>📅 Календарь</NavLink>
+                <NavLink to="/week" className={({ isActive }) => `p-2 rounded-lg ${isActive ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>🗓 Неделя</NavLink>
+                <NavLink to="/month" className={({ isActive }) => `p-2 rounded-lg ${isActive ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>📅 Месяц</NavLink>
+                <NavLink to="/year" className={({ isActive }) => `p-2 rounded-lg ${isActive ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>🎯 Год</NavLink>
+                <NavLink to="/pomodoro" className={({ isActive }) => `p-2 rounded-lg ${isActive ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>🍅 Помодоро</NavLink>
+                <NavLink to="/stats" className={({ isActive }) => `p-2 rounded-lg ${isActive ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>📊 Статистика</NavLink>
+                <NavLink to="/settings" className={({ isActive }) => `p-2 rounded-lg ${isActive ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>⚙️ Настройки</NavLink>
+                <NavLink to="/help" className={({ isActive }) => `p-2 rounded-lg ${isActive ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>❓ Помощь</NavLink>
             </aside>
 
-            {/* Контент */}
-            <main className="flex-1 overflow-auto p-6 pb-20 md:pb-6">
+            {/* Контентная часть */}
+            <main className="flex-1 overflow-y-auto p-8">
                 <Outlet />
             </main>
 
-            {/* Нижний таб-бар — мобайл */}
-            <nav className="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 flex justify-around py-2">
-                {nav.slice(0, 5).map((item) => (
-                    <NavLink
-                        key={item.to}
-                        to={item.to}
-                        end={item.end}
-                        className={({ isActive }) =>
-                            `flex flex-col items-center text-xs ${isActive ? 'text-slate-900' : 'text-slate-400'
-                            }`
-                        }
-                    >
-                        <span className="text-lg">{item.icon}</span>
-                        {item.label}
-                    </NavLink>
-                ))}
-            </nav>
+            {/* Плавающий мини-таймер (всегда поверх всего) */}
+            <FloatingTimer />
         </div>
     );
 }

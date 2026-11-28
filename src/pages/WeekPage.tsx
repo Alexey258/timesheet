@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Task } from '../db/schema';
 import RecurringForm from '../components/RecurringForm';
+import { createTask } from '../db/dbHelpers';
+import { syncData } from '../sync/syncEngine';
 
 export default function WeekPage() {
     const [newTitle, setNewTitle] = useState('');
@@ -40,18 +42,20 @@ export default function WeekPage() {
     const addTask = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!newTitle.trim()) return;
-        await db.tasks.add({
+
+        await createTask({
             title: newTitle.trim(),
-            date: selectedDate,
+            date: selectedDate, // <-- Используем состояние вашего компонента
             isDone: false,
             priority: 'med',
             importance: 'med',
             isFocus: false,
             pomodoroDone: 0,
             pomodoroPlan: 1,
-            monthPlanId: selectedPlanId === '' ? undefined : Number(selectedPlanId),
-            updatedAt: Date.now(),
+            monthPlanId: selectedPlanId ? String(selectedPlanId) : undefined, // <-- Привязываем к месячному плану
         });
+
+        syncData().catch(console.error); // Отправляем в облако
         setNewTitle('');
         setSelectedPlanId('');
     };

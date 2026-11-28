@@ -1,66 +1,75 @@
 import { useState } from 'react';
 
-export default function HelpPage() {
-    const [openSection, setOpenSection] = useState<string | null>('start');
-
-    const sections = [
-        {
-            id: 'start',
-            title: '🚀 С чего начать',
-            content: 'Создайте годовые цели на вкладке «Год», затем разбейте их на месячные планы во вкладке «Месяц». На вкладке «Неделя» вы можете ставить задачи на каждый день и связывать их с месячными планами.'
-        },
-        {
-            id: 'tasks',
-            title: '📝 Работа с задачами',
-            content: 'На вкладке «Сегодня» добавьте задачу, выберите её приоритет (красный, желтый, зеленый). Отмечайте выполненные задачи галочкой. Чтобы удалить задачу, наведите на неё мышку и нажмите на иконку корзины.'
-        },
-        {
-            id: 'pomodoro',
-            title: '🍅 Pomodoro-таймер',
-            content: 'Перейдите во вкладку «Pomodoro», выберите задачу из списка и нажмите «Старт». Таймер будет идти 25 минут. Когда время выйдет, раздастся звук и засчитается помидор, а режим переключится на отдых (5 минут).'
-        },
-        {
-            id: 'series',
-            title: '🔁 Повторяющиеся задачи (Рутина)',
-            content: 'На вкладке «Неделя» нажмите синюю ссылку «Добавить повторяющуюся задачу». Выберите, как часто она должна повторяться (каждый день или раз в неделю). Все задачи создадутся автоматически на 8 недель вперед. Если вам нужно пропустить один день (например, вы в отпуске), наведите на задачу и нажмите крестик — удалится только этот день. Чтобы удалить всю рутину — перейдите во вкладку «Серии».'
-        },
-        {
-            id: 'calendar',
-            title: '📅 Календарь и события',
-            content: 'На вкладке «Календарь» вы можете не только видеть задачи по дням, но и создавать события (встречи, звонки). Укажите время начала, и приложение напомнит вам о событии за 15 минут (если вы разрешили уведомления в браузере).'
-        },
-        {
-            id: 'backup',
-            title: '💾 Сохранность данных (Бэкап)',
-            content: 'Все данные хранятся только в вашем браузере. Чтобы не потерять их при очистке кэша, перейдите в «Настройки» и нажмите «Экспорт (Скачать)». У вас скачается файл с задачами. Если данные пропадут, вы сможете загрузить этот файл обратно через «Импорт».'
-        }
-    ];
-
+const HelpItem = ({ title, children }: { title: string, children: React.ReactNode }) => {
+    const [isOpen, setIsOpen] = useState(false);
     return (
-        <div className="max-w-3xl">
-            <h1 className="text-2xl font-semibold mb-6">Помощь и инструкция</h1>
-            <p className="text-slate-500 mb-8">Здесь собраны ответы на основные вопросы по работе с приложением.</p>
+        <div className="border border-slate-200 rounded-xl bg-white overflow-hidden mb-3 shadow-sm">
+            <button
+                onClick={() => setIsOpen(!isOpen)}
+                className="w-full px-6 py-4 text-left flex justify-between items-center hover:bg-slate-50 transition-colors"
+            >
+                <span className="font-semibold text-slate-800">{title}</span>
+                <span className={`text-slate-400 transform transition-transform ${isOpen ? 'rotate-180' : ''}`}>
+                    ▼
+                </span>
+            </button>
+            {isOpen && (
+                <div className="px-6 pb-4 pt-2 text-slate-600 text-sm leading-relaxed border-t border-slate-100">
+                    {children}
+                </div>
+            )}
+        </div>
+    );
+};
 
-            <div className="space-y-3">
-                {sections.map((section) => (
-                    <div key={section.id} className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                        <button
-                            onClick={() => setOpenSection(openSection === section.id ? null : section.id)}
-                            className="w-full flex justify-between items-center p-5 text-left bg-white hover:bg-slate-50 transition-colors"
-                        >
-                            <span className="font-medium text-slate-900">{section.title}</span>
-                            <span className="text-slate-400 text-xl">
-                                {openSection === section.id ? '−' : '+'}
-                            </span>
-                        </button>
+export default function HelpPage() {
+    return (
+        <div className="max-w-3xl mx-auto pb-20">
+            <h1 className="text-3xl font-bold text-slate-900 mb-2">Как пользоваться</h1>
+            <p className="text-slate-500 mb-8">Краткое руководство по вашему личному трекеру целей и времени.</p>
 
-                        {openSection === section.id && (
-                            <div className="p-5 pt-0 text-slate-600 border-t border-slate-100 bg-slate-50">
-                                <p className="mt-4">{section.content}</p>
-                            </div>
-                        )}
-                    </div>
-                ))}
+            <div className="space-y-2">
+                <HelpItem title="⏱ Глобальные горизонты (Год -> Месяц -> Неделя)">
+                    <p className="mb-2">Ваш трекер работает сверху вниз:</p>
+                    <ul className="list-disc pl-5 space-y-1">
+                        <li><b>Год:</b> Здесь вы ставите глобальные цели (например, "Выучить React").</li>
+                        <li><b>Месяц:</b> Разбиваете цели на более мелкие задачи на месяц.</li>
+                        <li><b>Неделя:</b> Планируете, что конкретно сделаете на этой неделе.</li>
+                        <li><b>Сегодня:</b> Просто берете задачи из недели и выполняете их.</li>
+                    </ul>
+                </HelpItem>
+
+                <HelpItem title="🍅 Метод Помодоро и фокус">
+                    <p className="mb-2">Для концентрации используйте встроенный таймер.</p>
+                    <ul className="list-disc pl-5 space-y-1">
+                        <li>На странице <b>«Сегодня»</b> нажмите кнопку <b>▶ В работу</b> рядом с задачей.</li>
+                        <li>Вы перейдете в таймер. Работайте 25 минут (или свою норму) без отвлечений.</li>
+                        <li>Когда время выйдет, прозвучит звук, а задача получит <b>+1 🍅</b>.</li>
+                        <li>Если вы уйдете на другую страницу, таймер свернется в маленькую плашку в правом нижнем углу.</li>
+                    </ul>
+                </HelpItem>
+
+                <HelpItem title="🎯 Фокус дня (не более 3 задач)">
+                    <p>Не пытайтесь сделать всё сразу. На странице «Сегодня» нажмите на иконку <b>🎯</b> у самых важных задач. Выбранные задачи подсветятся синим и поднимутся вверх. Система не даст выбрать больше трех — это защита от переработок.</p>
+                </HelpItem>
+
+                <HelpItem title="🔁 Повторяющиеся задачи (Рутина)">
+                    <p>Если вы делаете что-то каждый день (зарядка, чтение) — не создавайте задачу каждый раз вручную.</p>
+                    <ol className="list-decimal pl-5 space-y-1 mt-2">
+                        <li>Перейдите на страницу <b>«Неделя»</b>.</li>
+                        <li>Нажмите <b>«+ Добавить повторяющуюся задачу»</b>.</li>
+                        <li>Укажите название и периодичность. Система сама рассыплет эти задачи по нужным дням.</li>
+                    </ol>
+                </HelpItem>
+
+                <HelpItem title="📸 Картинки и Стикеры">
+                    <p className="mb-2">Вы можете прикреплять к задачам фотографии (чеки, референсы). При создании задачи нажмите <b>«🖼️ Прикрепить фото»</b>.</p>
+                    <p>Чтобы добавить эмодзи, нажмите на смайлик <b>😀</b> прямо внутри поля ввода задачи и выберите нужный.</p>
+                </HelpItem>
+
+                <HelpItem title="☁️ Синхронизация">
+                    <p>Все ваши данные сохраняются локально в браузере (работает даже без интернета). Но как только появляется сеть, приложение отправляет их в облако (Supabase). Вы можете зайти с другого устройства и увидеть те же задачи.</p>
+                </HelpItem>
             </div>
         </div>
     );

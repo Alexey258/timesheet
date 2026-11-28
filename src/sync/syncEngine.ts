@@ -6,50 +6,73 @@ export async function syncData() {
     if (!user) return;
 
     try {
-        const localTasks = await db.tasks.toArray();
-        if (localTasks.length > 0) {
-            const tasksToUpload = localTasks.map(t => ({
-                id: t.id?.toString() || crypto.randomUUID(),
-                title: t.title,
-                date: t.date,
-                isDone: t.isDone,
-                priority: t.priority,
-                importance: t.importance,
-                isFocus: t.isFocus,
-                pomodoroDone: t.pomodoroDone,
-                pomodoroPlan: t.pomodoroPlan,
-                monthPlanId: t.monthPlanId,
-                seriesId: t.seriesId,
-                isOccurrenceCancelled: t.isOccurrenceCancelled || false,
-                updatedAt: t.updatedAt
-            }));
+        // --- 1. ОТПРАВЛЯЕМ ЛОКАЛЬНЫЕ ИЗМЕНЕНИЯ (PUSH) ---
+        const queue = await db.syncQueue.toArray();
 
-            await supabase.from('tasks').upsert(tasksToUpload);
-        }
+        if (queue.length > 0) {
+            const tasksToSync = queue.filter(q => q.tableName === 'tasks');
 
-        const { data: remoteTasks } = await supabase.from('tasks').select('*');
+            if (tasksToSync.length > 0) {
+                const taskIds = tasksToSync.map(q => q.recordId);
+                const localTasks = await db.tasks.where('id').anyOf(taskIds).toArray();
 
-        if (remoteTasks && remoteTasks.length > 0) {
-            for (const rt of remoteTasks) {
-                const localTask = await db.tasks.where('title').equals(rt.title).first();
-                if (!localTask) {
-                    await db.tasks.add({
-                        title: rt.title,
-                        date: rt.date,
-                        isDone: rt.isDone,
-                        priority: rt.priority,
-                        importance: rt.importance,
-                        isFocus: rt.isFocus,
-                        pomodoroDone: rt.pomodoroDone,
-                        pomodoroPlan: rt.pomodoroPlan,
-                        monthPlanId: rt.monthPlanId,
-                        seriesId: rt.seriesId,
-                        isOccurrenceCancelled: rt.isOccurrenceCancelled,
-                        updatedAt: rt.updatedAt
-                    });
-                }
+                await supabase.from('tasks').upsert(localTasks.map(t => ({
+                    id: t.id,
+                    user_id: user.id,
+                    title: t.title,
+                    date: t.date,
+                    isDone: t.isDone,
+                    priority: t.priority,
+                    importance: t.importance,
+                    isFocus: t.isFocus,
+                    pomodoroDone: t.pomodoroDone,
+                    pomodoroPlan: t.pomodoroPlan,
+                    monthPlanId: t.monthPlanId,
+                    seriesId: t.seriesId,
+                    isOccurrenceCancelled: t.isOccurrenceCancelled || false,
+                    imageUrl: t.imageUrl || null, // <--- ДОБАВИЛИ ССЫЛКУ НА КАРТИНКУ
+                    updatedAt: t.updatedAt,
+                    deletedAt: t.deletedAt || null
+                })));
             }
+
+            await db.syncQueue.clear();
         }
+
+        // --- 2. ЗАБИРАЕМ ОБЛАЧНЫЕ ИЗМЕНЕНИЯ (PULL) ---
+        const { data: remoteTasks } = await supabase
+            .from('tasks')
+            .select('*')
+            .eq('user_id', user.id);
+
+        if (remoteTasks) {
+            await db.transaction('rw', db.tasks, async () => {
+                for (const rt of remoteTasks) {
+                    const localTask = await db.tasks.get(rt.id);
+
+                    if (!localTask || rt.updatedAt > localTask.updatedAt) {
+                        await db.tasks.put({
+                            id: rt.id,
+                            title: rt.title,
+                            date: rt.date,
+                            isDone: rt.isDone,
+                            priority: rt.priority,
+                            importance: rt.importance,
+                            isFocus: rt.isFocus,
+                            pomodoroDone: rt.pomodoroDone,
+                            pomodoroPlan: rt.pomodoroPlan,
+                            monthPlanId: rt.monthPlanId,
+                            seriesId: rt.seriesId,
+                            isOccurrenceCancelled: rt.isOccurrenceCancelled,
+                            imageUrl: rt.imageUrl || undefined, // <--- ЗАБИРАЕМ ССЫЛКУ
+                            updatedAt: rt.updatedAt,
+                            deletedAt: rt.deletedAt || undefined
+                        });
+                    }
+                }
+            });
+        }
+
         console.log('Синхронизация завершена успешно!');
     } catch (error) {
         console.error('Ошибка синхронизации:', error);

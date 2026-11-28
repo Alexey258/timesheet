@@ -1,108 +1,125 @@
-import { useEffect } from 'react';
 import { useTimerStore } from '../stores/timerStore';
 import { db } from '../db/schema';
 import { useLiveQuery } from 'dexie-react-hooks';
 
 export default function PomodoroPage() {
-    const {
-        timeLeft, isRunning, mode, activeTaskId,
-        toggleTimer, resetTimer, setMode, setActiveTaskId, tick
-    } = useTimerStore();
+    const { timeLeft, isRunning, mode, activeTaskId, toggleTimer, resetTimer, setMode, workDuration, breakDuration, setDurations } = useTimerStore();
 
-    const today = new Date().toISOString().split('T')[0];
-
-    const todayTasks = useLiveQuery(
-        () => db.tasks.where('date').equals(today).toArray()
-    ) || [];
-
-    // 1. Тикаем каждую секунду, если таймер запущен
-    useEffect(() => {
-        if (!isRunning) return;
-        const interval = setInterval(() => tick(), 1000);
-        return () => clearInterval(interval);
-    }, [isRunning, tick]);
-
-    // 2. Следим за завершением таймера (когда время дошло до 0)
-    useEffect(() => {
-        if (timeLeft === 0 && mode === 'work') {
-            // Звук
-            new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg').play().catch(() => { });
-
-            // Сохраняем в базу
-            const savePomodoro = async () => {
-                // Записываем сессию
-                await db.sessions.add({
-                    taskId: activeTaskId || undefined,
-                    durationMin: 25,
-                    completedAt: new Date().toISOString(),
-                    updatedAt: Date.now()
-                });
-
-                // Добавляем помидор к задаче
-                if (activeTaskId) {
-                    const task = await db.tasks.get(activeTaskId);
-                    if (task && task.id) {
-                        await db.tasks.update(task.id, {
-                            pomodoroDone: (task.pomodoroDone || 0) + 1,
-                            updatedAt: Date.now()
-                        });
-                    }
-                }
-
-                alert('Помидор засчитан! Отдыхайте.');
-                setMode('break'); // Переключаем на отдых
-            };
-
-            savePomodoro();
-        }
-    }, [timeLeft, mode, activeTaskId, setMode]);
+    const activeTask = useLiveQuery(
+        () => activeTaskId ? db.tasks.get(activeTaskId) : undefined,
+        [activeTaskId]
+    );
 
     const minutes = Math.floor(timeLeft / 60);
     const seconds = timeLeft % 60;
     const formattedTime = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
 
+    // Расчет прогресса для SVG круга
+    const totalTime = mode === 'work' ? workDuration * 60 : breakDuration * 60;
+    const progress = totalTime > 0 ? ((totalTime - timeLeft) / totalTime) * 100 : 0;
+
+    // Длина окружности (r=120)
+    const radius = 120;
+    const circumference = 2 * Math.PI * radius;
+    const strokeDashoffset = circumference - (progress / 100) * circumference;
+
     return (
-        <div className="max-w-2xl mx-auto text-center">
-            <h1 className="text-2xl font-semibold mb-6">Pomodoro</h1>
+        <div className="flex flex-col items-center justify-center h-full max-w-lg mx-auto pt-10 pb-10">
 
-            <div className="flex justify-center gap-4 mb-8">
-                <button onClick={() => setMode('work')} className={`px-4 py-2 rounded-lg font-medium ${mode === 'work' ? 'bg-red-500 text-white' : 'bg-slate-200 text-slate-700'}`}>
-                    Работа (25 мин)
-                </button>
-                <button onClick={() => setMode('break')} className={`px-4 py-2 rounded-lg font-medium ${mode === 'break' ? 'bg-green-500 text-white' : 'bg-slate-200 text-slate-700'}`}>
-                    Отдых (5 мин)
-                </button>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-2xl p-10 mb-8 shadow-sm">
-                <div className={`text-8xl font-mono font-bold mb-6 ${mode === 'work' ? 'text-red-500' : 'text-green-500'}`}>
-                    {formattedTime}
-                </div>
-
-                <div className="flex justify-center gap-4">
-                    <button onClick={toggleTimer} className={`px-8 py-3 rounded-lg text-white font-medium text-lg ${isRunning ? 'bg-amber-500 hover:bg-amber-600' : 'bg-slate-900 hover:bg-slate-800'}`}>
-                        {isRunning ? 'Пауза' : (timeLeft === 0 ? 'Заново' : 'Старт')}
-                    </button>
-                    <button onClick={resetTimer} className="px-6 py-3 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 font-medium">
-                        Сброс
-                    </button>
-                </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl p-6">
-                <h2 className="text-lg font-medium mb-4 text-left">Над какой задачей работаем?</h2>
-                <select
-                    value={activeTaskId || ''}
-                    onChange={(e) => setActiveTaskId(e.target.value ? Number(e.target.value) : undefined)}
-                    className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:outline-none focus:border-slate-500"
+            {/* Переключатель режимов */}
+            <div className="flex gap-4 mb-10 bg-slate-200 p-1 rounded-xl shadow-inner">
+                <button
+                    onClick={() => setMode('work')}
+                    className={`px-8 py-2 rounded-lg transition-all font-medium ${mode === 'work' ? 'bg-white shadow text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
                 >
-                    <option value="">-- Без задачи --</option>
-                    {todayTasks.filter(t => !t.isDone).map(task => (
-                        <option key={task.id} value={task.id}>
-                            {task.title} (🍅 {task.pomodoroDone || 0})
-                        </option>
-                    ))}
-                </select>
+                    🧠 Работа
+                </button>
+                <button
+                    onClick={() => setMode('break')}
+                    className={`px-8 py-2 rounded-lg transition-all font-medium ${mode === 'break' ? 'bg-white shadow text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
+                >
+                    ☕️ Отдых
+                </button>
+            </div>
+
+            {/* Круговой таймер */}
+            <div className="relative flex items-center justify-center mb-10">
+                {/* Фоновый круг */}
+                <svg className="transform -rotate-90 w-72 h-72">
+                    <circle
+                        cx="144" cy="144" r={radius}
+                        stroke="currentColor" strokeWidth="12" fill="transparent"
+                        className="text-slate-200"
+                    />
+                    {/* Прогресс круг */}
+                    <circle
+                        cx="144" cy="144" r={radius}
+                        stroke="currentColor" strokeWidth="12" fill="transparent"
+                        strokeDasharray={circumference}
+                        strokeDashoffset={strokeDashoffset}
+                        strokeLinecap="round"
+                        className={`transition-all duration-1000 ease-linear ${mode === 'work' ? 'text-red-500' : 'text-green-500'}`}
+                    />
+                </svg>
+                {/* Время по центру */}
+                <div className="absolute flex flex-col items-center">
+                    <div className="text-7xl font-bold font-mono tracking-tighter text-slate-800">
+                        {formattedTime}
+                    </div>
+                </div>
+            </div>
+
+            {/* Текущая задача */}
+            <div className="text-center mb-10 h-14 w-full px-4">
+                {activeTask ? (
+                    <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm truncate">
+                        <p className="text-xs text-slate-400 uppercase tracking-wider mb-1">В работе:</p>
+                        <p className="text-lg font-medium text-slate-900 truncate">{activeTask.title}</p>
+                    </div>
+                ) : (
+                    <p className="text-slate-400 mt-4 italic">Задача не выбрана (выберите её во вкладке "Сегодня")</p>
+                )}
+            </div>
+
+            {/* Кнопки управления */}
+            <div className="flex gap-4 mb-14">
+                <button
+                    onClick={toggleTimer}
+                    className={`px-12 py-4 rounded-2xl text-white font-bold text-xl shadow-lg transition-transform active:scale-95 ${isRunning ? 'bg-amber-500 hover:bg-amber-600' : 'bg-slate-900 hover:bg-slate-800'
+                        }`}
+                >
+                    {isRunning ? 'ПАУЗА' : 'СТАРТ'}
+                </button>
+
+                <button
+                    onClick={resetTimer}
+                    className="px-8 py-4 rounded-2xl text-slate-600 bg-white border border-slate-300 font-bold shadow-sm hover:bg-slate-50 active:scale-95 transition-transform"
+                >
+                    СБРОС
+                </button>
+            </div>
+
+            {/* Настройки длительности */}
+            <div className="flex gap-8 items-center bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <div className="flex flex-col items-center">
+                    <label className="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wide">Работа (мин)</label>
+                    <input
+                        type="number" min="1" max="120"
+                        value={workDuration}
+                        onChange={(e) => setDurations(Number(e.target.value), breakDuration)}
+                        className="w-20 text-center border-2 border-slate-200 rounded-xl p-2 text-lg font-medium focus:border-slate-400 focus:outline-none"
+                    />
+                </div>
+                <div className="w-px h-12 bg-slate-200"></div>
+                <div className="flex flex-col items-center">
+                    <label className="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wide">Отдых (мин)</label>
+                    <input
+                        type="number" min="1" max="60"
+                        value={breakDuration}
+                        onChange={(e) => setDurations(workDuration, Number(e.target.value))}
+                        className="w-20 text-center border-2 border-slate-200 rounded-xl p-2 text-lg font-medium focus:border-slate-400 focus:outline-none"
+                    />
+                </div>
             </div>
         </div>
     );

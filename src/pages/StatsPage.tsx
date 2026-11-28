@@ -1,94 +1,142 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/schema';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 
 export default function StatsPage() {
-    const tasks = useLiveQuery(() => db.tasks.toArray()) || [];
+    const allSessions = useLiveQuery(() => db.sessions.toArray()) || [];
+    const allTasks = useLiveQuery(() => db.tasks.toArray()) || [];
 
-    // Функция для получения правильной локальной даты (YYYY-MM-DD)
-    const getLocalDateStr = (d: Date) => {
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const doneTasks = allTasks.filter(t => t.isDone && !t.deletedAt);
+
+    const getLast7Days = () => {
+        const days = [];
+        for (let i = 6; i >= 0; i--) {
+            const d = new Date();
+            d.setDate(d.getDate() - i);
+            days.push(d.toLocaleDateString('sv-SE'));
+        }
+        return days;
     };
 
-    // 1. Считаем общие показатели
-    const totalDone = tasks.filter(t => t.isDone).length;
-    const totalPomodoros = tasks.reduce((sum, t) => sum + (t.pomodoroDone || 0), 0);
+    const last7Days = getLast7Days();
 
-    // 2. Считаем стрик
-    const doneDates = [...new Set(tasks.filter(t => t.isDone).map(t => t.date))].sort().reverse();
-    let streak = 0;
-    let checkDate = new Date();
+    const statsByDay = last7Days.map(dateStr => {
+        const daySessions = allSessions.filter(s => s.completedAt && s.completedAt.substring(0, 10) === dateStr);
+        const dayTasks = doneTasks.filter(t => t.date === dateStr);
 
-    for (let i = 0; i < 365; i++) {
-        const dateStr = getLocalDateStr(checkDate);
+        const totalMinutes = daySessions.reduce((sum, s) => sum + (s.durationMin || 0), 0);
+        const pomodoros = daySessions.length;
 
-        if (doneDates.includes(dateStr)) {
-            streak++;
-            checkDate.setDate(checkDate.getDate() - 1);
-        } else {
-            // Если сегодня еще ничего не сделано, проверяем вчера
-            if (i === 0) {
-                checkDate.setDate(checkDate.getDate() - 1);
-                continue;
-            }
-            break; // Стрик прерван
-        }
-    }
+        const d = new Date(dateStr);
+        const dayName = d.toLocaleDateString('ru-RU', { weekday: 'short' });
+        const dayNum = d.getDate();
 
-    // 3. Данные для графика за последние 7 дней
-    const last7Days = [];
-    for (let i = 6; i >= 0; i--) {
-        const d = new Date();
-        d.setDate(d.getDate() - i);
-        const dateStr = getLocalDateStr(d);
+        return { dateStr, dayName, dayNum, totalMinutes, pomodoros, tasksDone: dayTasks.length };
+    });
 
-        const dayDone = tasks.filter(t => t.date === dateStr && t.isDone).length;
-        const dayPomodoros = tasks.filter(t => t.date === dateStr).reduce((sum, t) => sum + (t.pomodoroDone || 0), 0);
+    const maxPomodoros = Math.max(...statsByDay.map(d => d.pomodoros), 1);
+    const maxTasks = Math.max(...statsByDay.map(d => d.tasksDone), 1);
 
-        last7Days.push({
-            name: d.toLocaleDateString('ru-RU', { weekday: 'short' }),
-            Задачи: dayDone,
-            Помидоры: dayPomodoros,
-        });
-    }
+    const totalPomodoros = statsByDay.reduce((sum, d) => sum + d.pomodoros, 0);
+    const totalMinutes = statsByDay.reduce((sum, d) => sum + d.totalMinutes, 0);
+    const totalTasks = statsByDay.reduce((sum, d) => sum + d.tasksDone, 0);
+
+    // Умный вывод времени (часы или минуты)
+    const totalTimeDisplay = totalMinutes < 60
+        ? `${totalMinutes} мин`
+        : `${(totalMinutes / 60).toFixed(1)} ч`;
+
+    // Компонент сетки для графиков
+    const GridLines = () => (
+        <div className="absolute inset-0 flex flex-col justify-between pointer-events-none pb-2">
+            {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="border-t border-slate-300 border-dashed w-full h-0"></div>
+            ))}
+        </div>
+    );
 
     return (
-        <div className="max-w-4xl">
-            <h1 className="text-2xl font-semibold mb-8">Статистика</h1>
+        <div className="max-w-5xl mx-auto">
+            <h1 className="text-3xl font-bold text-slate-900 mb-8">Статистика за неделю</h1>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-                <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                    <div className="text-slate-500 text-sm mb-1">Всего выполнено</div>
-                    <div className="text-3xl font-bold text-slate-900">{totalDone} <span className="text-lg font-normal text-slate-400">задач</span></div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-10">
+                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center justify-center">
+                    <span className="text-4xl mb-2">🍅</span>
+                    <span className="text-3xl font-bold text-slate-800">{totalPomodoros}</span>
+                    <span className="text-sm text-slate-500 font-medium mt-1">Помидоров съедено</span>
                 </div>
-
-                <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                    <div className="text-slate-500 text-sm mb-1">Съедено помидоров</div>
-                    <div className="text-3xl font-bold text-red-500">{totalPomodoros} 🍅</div>
+                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center justify-center">
+                    <span className="text-4xl mb-2">⏱</span>
+                    {/* ВОТ ЗДЕСЬ ИСПОЛЬЗУЕТСЯ ПРАВИЛЬНАЯ ПЕРЕМЕННАЯ */}
+                    <span className="text-3xl font-bold text-slate-800">{totalTimeDisplay}</span>
+                    <span className="text-sm text-slate-500 font-medium mt-1">Времени в фокусе</span>
                 </div>
-
-                <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                    <div className="text-slate-500 text-sm mb-1">Стрик (дней подряд)</div>
-                    <div className="text-3xl font-bold text-orange-500 flex items-center gap-2">
-                        {streak} <span className="text-2xl">🔥</span>
-                    </div>
+                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center justify-center">
+                    <span className="text-4xl mb-2">✅</span>
+                    <span className="text-3xl font-bold text-slate-800">{totalTasks}</span>
+                    <span className="text-sm text-slate-500 font-medium mt-1">Задач выполнено</span>
                 </div>
             </div>
 
-            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <h2 className="text-lg font-medium mb-6">Активность за последние 7 дней</h2>
-                <div className="h-80 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={last7Days} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                            <XAxis dataKey="name" axisLine={false} tickLine={false} />
-                            <YAxis axisLine={false} tickLine={false} allowDecimals={false} />
-                            <Tooltip cursor={{ fill: '#f1f5f9' }} />
-                            <Bar dataKey="Задачи" fill="#0f172a" radius={[4, 4, 0, 0]} />
-                            <Bar dataKey="Помидоры" fill="#ef4444" radius={[4, 4, 0, 0]} />
-                        </BarChart>
-                    </ResponsiveContainer>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+
+                {/* Помидоры */}
+                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                    <h2 className="text-lg font-bold text-slate-800 mb-6">Помидоры по дням</h2>
+
+                    <div className="relative h-48 border-b-2 border-slate-100 flex items-end justify-between px-2 gap-2">
+                        <GridLines />
+
+                        {statsByDay.map((day) => {
+                            const heightPercent = day.pomodoros > 0 ? Math.max((day.pomodoros / maxPomodoros) * 100, 2) : 0;
+                            return (
+                                <div key={day.dateStr} className="relative flex-1 flex flex-col items-center h-full justify-end group z-10">
+                                    <span className="absolute -top-6 text-xs font-bold text-red-500 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        {day.pomodoros}
+                                    </span>
+                                    <div
+                                        className={`w-full max-w-[32px] rounded-t-md transition-all duration-500 ${day.pomodoros > 0 ? 'bg-red-400 hover:bg-red-500' : 'bg-transparent'}`}
+                                        style={{ height: `${heightPercent}%` }}
+                                    ></div>
+                                    <div className="absolute -bottom-10 text-center w-full">
+                                        <div className="text-xs text-slate-400 uppercase">{day.dayName}</div>
+                                        <div className="text-sm font-bold text-slate-700">{day.dayNum}</div>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    <div className="h-8"></div>
                 </div>
+
+                {/* Задачи */}
+                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                    <h2 className="text-lg font-bold text-slate-800 mb-6">Выполненные задачи</h2>
+
+                    <div className="relative h-48 border-b-2 border-slate-100 flex items-end justify-between px-2 gap-2">
+                        <GridLines />
+
+                        {statsByDay.map((day) => {
+                            const heightPercent = day.tasksDone > 0 ? Math.max((day.tasksDone / maxTasks) * 100, 2) : 0;
+                            return (
+                                <div key={day.dateStr} className="relative flex-1 flex flex-col items-center h-full justify-end group z-10">
+                                    <span className="absolute -top-6 text-xs font-bold text-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        {day.tasksDone}
+                                    </span>
+                                    <div
+                                        className={`w-full max-w-[32px] rounded-t-md transition-all duration-500 ${day.tasksDone > 0 ? 'bg-indigo-400 hover:bg-indigo-500' : 'bg-transparent'}`}
+                                        style={{ height: `${heightPercent}%` }}
+                                    ></div>
+                                    <div className="absolute -bottom-10 text-center w-full">
+                                        <div className="text-xs text-slate-400 uppercase">{day.dayName}</div>
+                                        <div className="text-sm font-bold text-slate-700">{day.dayNum}</div>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    <div className="h-8"></div>
+                </div>
+
             </div>
         </div>
     );

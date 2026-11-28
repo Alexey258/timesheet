@@ -1,3 +1,4 @@
+import { supabase } from '../sync/supabaseClient';
 import { db } from '../db/schema';
 
 export default function SettingsPage() {
@@ -73,6 +74,10 @@ export default function SettingsPage() {
         window.location.reload();
     };
 
+    const handleLogout = async () => {
+        await supabase.auth.signOut();
+        window.location.href = '/'; // Перезагружаем страницу, чтобы вернуться на экран входа
+    };
     return (
         <div className="max-w-2xl">
             <h1 className="text-2xl font-semibold mb-8">Настройки</h1>
@@ -99,7 +104,19 @@ export default function SettingsPage() {
                         </label>
                     </div>
                 </section>
-
+                {/* Блок аккаунта */}
+                <section className="bg-white p-6 rounded-xl border border-slate-200">
+                    <h2 className="text-lg font-medium mb-2">Аккаунт</h2>
+                    <p className="text-sm text-slate-500 mb-4">
+                        Вы вошли в систему. Синхронизация включена.
+                    </p>
+                    <button
+                        onClick={handleLogout}
+                        className="px-4 py-2 bg-slate-200 text-slate-800 rounded-lg hover:bg-slate-300 font-medium"
+                    >
+                        Выйти из аккаунта
+                    </button>
+                </section>
                 {/* Опасная зона */}
                 <section className="bg-red-50 p-6 rounded-xl border border-red-200">
                     <h2 className="text-lg font-medium text-red-900 mb-2">Опасная зона</h2>

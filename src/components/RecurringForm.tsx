@@ -1,63 +1,47 @@
 import { useState } from 'react';
 import { db } from '../db/schema';
+import { materializeSeries } from '../domain/recurrence';
+import { syncData } from '../sync/syncEngine';
 
 export default function RecurringForm() {
+    const [isOpen, setIsOpen] = useState(false);
     const [title, setTitle] = useState('');
     const [rule, setRule] = useState<'daily' | 'weekly'>('daily');
-    const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
-    const [isOpen, setIsOpen] = useState(false);
+    const [priority, setPriority] = useState<'low' | 'med' | 'high'>('med');
+    const [startDate, setStartDate] = useState(new Date().toLocaleDateString('sv-SE'));
 
-    const addSeries = async (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!title.trim()) return;
 
-        // Создаем саму серию
-        const seriesId = await db.recurringSeries.add({
+        const newSeries = {
+            id: crypto.randomUUID(),
             title: title.trim(),
             rule,
+            priority,
             startDate,
-            priority: 'med',
             updatedAt: Date.now(),
-        });
+        };
 
-        // Генерируем задачи на 8 недель вперед (как договаривались)
-        const tasksToAdd = [];
-        const start = new Date(startDate);
+        // 1. Сохраняем саму серию
+        await db.recurringSeries.add(newSeries);
 
-        for (let i = 0; i < 56; i++) { // 56 дней = 8 недель
-            const currentDate = new Date(start);
-            currentDate.setDate(start.getDate() + i);
+        // 2. Генерируем задачи на 14 дней вперед
+        const count = await materializeSeries(newSeries, new Date(startDate), 14);
 
-            // Если правило "ежедневно" ИЛИ (правило "еженедельно" И день недели совпадает с началом)
-            if (rule === 'daily' || (rule === 'weekly' && currentDate.getDay() === start.getDay())) {
-                tasksToAdd.push({
-                    title: title.trim(),
-                    date: currentDate.toISOString().split('T')[0],
-                    isDone: false,
-                    priority: 'med' as const,
-                    importance: 'med' as const,
-                    isFocus: false,
-                    pomodoroDone: 0,
-                    pomodoroPlan: 1,
-                    seriesId: seriesId,
-                    isOccurrenceCancelled: false,
-                    updatedAt: Date.now(),
-                });
-            }
-        }
+        // 3. Синхронизируем
+        syncData().catch(console.error);
 
-        await db.tasks.bulkAdd(tasksToAdd);
-
+        alert(`Серия создана! Сгенерировано задач: ${count}`);
         setTitle('');
         setIsOpen(false);
-        alert(`Создана серия! Сгенерировано задач: ${tasksToAdd.length}`);
     };
 
     if (!isOpen) {
         return (
             <button
                 onClick={() => setIsOpen(true)}
-                className="text-sm text-blue-600 hover:text-blue-800 font-medium mb-4"
+                className="mb-6 text-sm text-blue-600 hover:text-blue-800 font-medium underline underline-offset-2"
             >
                 + Добавить повторяющуюся задачу (рутину)
             </button>
@@ -65,30 +49,45 @@ export default function RecurringForm() {
     }
 
     return (
-        <form onSubmit={addSeries} className="bg-blue-50 border border-blue-200 p-4 rounded-xl mb-6">
-            <h3 className="font-medium text-blue-900 mb-3">Новая повторяющаяся задача</h3>
-            <div className="flex flex-col md:flex-row gap-2">
+        <form onSubmit={handleSubmit} className="mb-6 bg-blue-50 p-4 border border-blue-200 rounded-xl flex flex-col md:flex-row gap-3 items-end">
+            <div className="flex-1 w-full">
+                <label className="text-xs text-blue-800 font-medium block mb-1">Название рутины</label>
                 <input
                     type="text"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Например: Зарядка"
-                    className="flex-1 px-3 py-2 border border-blue-300 rounded-lg focus:outline-none focus:border-blue-500"
+                    placeholder="Например: Зарядка или Планерка"
+                    className="w-full px-3 py-2 border border-blue-300 rounded-lg focus:outline-none focus:border-blue-500 bg-white"
+                    autoFocus
                 />
+            </div>
+
+            <div>
+                <label className="text-xs text-blue-800 font-medium block mb-1">Повторение</label>
                 <select
                     value={rule}
-                    onChange={(e) => setRule(e.target.value as 'daily' | 'weekly')}
+                    onChange={(e) => setRule(e.target.value as any)}
                     className="px-3 py-2 border border-blue-300 rounded-lg bg-white"
                 >
                     <option value="daily">Каждый день</option>
-                    <option value="weekly">Раз в неделю</option>
+                    <option value="weekly">Каждую неделю (Пн)</option>
                 </select>
-                <input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
+            </div>
+
+            <div>
+                <label className="text-xs text-blue-800 font-medium block mb-1">Приоритет</label>
+                <select
+                    value={priority}
+                    onChange={(e) => setPriority(e.target.value as any)}
                     className="px-3 py-2 border border-blue-300 rounded-lg bg-white"
-                />
+                >
+                    <option value="low">Низкий</option>
+                    <option value="med">Средний</option>
+                    <option value="high">Высокий</option>
+                </select>
+            </div>
+
+            <div className="flex gap-2">
                 <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
                     Создать
                 </button>
