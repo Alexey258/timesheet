@@ -36,6 +36,10 @@ interface TimerState {
     breakDuration: number;
     setDurations: (work: number, breakMins: number) => void;
 
+    // НОВОЕ: Состояние для модального окна
+    showCompletionModal: boolean;
+    setShowCompletionModal: (show: boolean) => void;
+
     toggleTimer: () => void;
     resetTimer: () => void;
     setMode: (mode: 'work' | 'break') => void;
@@ -50,6 +54,10 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     activeTaskId: undefined,
     workDuration: 25,
     breakDuration: 5,
+
+    // Инициализация состояния модалки
+    showCompletionModal: false,
+    setShowCompletionModal: (show) => set({ showCompletionModal: show }),
 
     setDurations: (work, breakMins) => set((state) => {
         const newTimeLeft = !state.isRunning
@@ -75,7 +83,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     setActiveTaskId: (id) => set({ activeTaskId: id }),
 
     tick: async () => {
-        const { timeLeft, isRunning, mode, activeTaskId, setMode, workDuration } = get();
+        const { timeLeft, isRunning, mode, activeTaskId, setMode, workDuration, setShowCompletionModal } = get();
 
         if (!isRunning || timeLeft <= 0) return;
 
@@ -84,7 +92,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
 
         if (nextTime === 0) {
             set({ isRunning: false });
-            playBell(); // <--- Включаем звук
+            playBell(); // Включаем звук
 
             if (mode === 'work' && activeTaskId) {
                 const now = Date.now();
@@ -104,6 +112,9 @@ export const useTimerStore = create<TimerState>((set, get) => ({
                 }
 
                 syncData().catch(console.error);
+
+                // Показываем модалку и переключаем на перерыв
+                setShowCompletionModal(true);
                 setMode('break');
             } else if (mode === 'break') {
                 setMode('work');

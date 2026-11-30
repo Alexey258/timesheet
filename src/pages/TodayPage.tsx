@@ -21,7 +21,6 @@ export default function TodayPage() {
 
     const today = new Date().toLocaleDateString('sv-SE');
 
-    // Закрытие палитры стикеров по клику вне её
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
             if (showEmoji && emojiPickerRef.current && !emojiPickerRef.current.contains(event.target as Node)) {
@@ -36,7 +35,6 @@ export default function TodayPage() {
         () => db.tasks.where('date').equals(today).filter(t => !t.deletedAt).toArray()
     ) || [];
 
-    // Группировка: сначала фокусные, потом остальные
     const focusTasks = tasks.filter(t => t.isFocus);
     const otherTasks = tasks.filter(t => !t.isFocus);
 
@@ -114,40 +112,42 @@ export default function TodayPage() {
             className={`flex flex-col p-4 bg-white border border-slate-200 shadow-sm rounded-xl transition-all hover:shadow-md ${task.isDone ? 'opacity-60 bg-slate-50' : ''} ${task.isFocus ? 'ring-2 ring-indigo-500/50 bg-indigo-50/30' : ''
                 }`}
         >
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3 flex-1 cursor-pointer" onClick={() => toggleTask(task)}>
                     <input
                         type="checkbox"
                         checked={task.isDone}
                         readOnly
-                        className="w-5 h-5 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        className="w-5 h-5 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 flex-shrink-0"
                     />
                     <div className="flex items-center gap-2">
-                        <div className={`w-1.5 h-6 rounded-full ${task.priority === 'high' ? 'bg-red-500' :
-                            task.priority === 'med' ? 'bg-amber-500' : 'bg-green-500'
+                        <div className={`w-1.5 h-6 rounded-full flex-shrink-0 ${task.priority === 'high' ? 'bg-red-500' :
+                                task.priority === 'med' ? 'bg-amber-500' : 'bg-green-500'
                             }`} />
-                        <span className={`text-lg font-medium ${task.isDone ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+                        <span className={`text-base sm:text-lg font-medium ${task.isDone ? 'line-through text-slate-400' : 'text-slate-800'}`}>
                             {task.title}
                         </span>
                     </div>
                 </div>
 
-                <div className="flex items-center gap-3">
-                    <button
-                        onClick={() => toggleFocus(task)}
-                        title="Фокус дня"
-                        className={`text-xl transition-all ${task.isFocus ? 'opacity-100 scale-110 drop-shadow-md' : 'opacity-20 hover:opacity-100 hover:scale-110'}`}
-                    >
-                        🎯
-                    </button>
-                    <div className="flex items-center gap-1 bg-slate-100 px-2 py-1 rounded-md text-sm text-slate-600 font-medium">
-                        <span>🍅</span> {task.pomodoroDone || 0} / {task.pomodoroPlan || 1}
+                <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto mt-2 sm:mt-0 pt-2 sm:pt-0 border-t sm:border-0 border-slate-100">
+                    <div className="flex gap-2">
+                        <button
+                            onClick={() => toggleFocus(task)}
+                            title="Фокус дня"
+                            className={`text-xl transition-all ${task.isFocus ? 'opacity-100 scale-110 drop-shadow-md' : 'opacity-20 hover:opacity-100 hover:scale-110'}`}
+                        >
+                            🎯
+                        </button>
+                        <div className="flex items-center gap-1 bg-slate-100 px-2 py-1 rounded-md text-sm text-slate-600 font-medium">
+                            <span>🍅</span> {task.pomodoroDone || 0} / {task.pomodoroPlan || 1}
+                        </div>
                     </div>
                     <button
                         onClick={() => startPomodoro(task)}
                         className={`px-3 py-1.5 text-sm rounded-lg font-medium transition-colors ${activeTaskId === task.id && isRunning
-                            ? 'bg-red-500 text-white shadow-inner'
-                            : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                                ? 'bg-red-500 text-white shadow-inner'
+                                : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
                             }`}
                     >
                         {activeTaskId === task.id && isRunning ? 'Стоп' : '▶ В работу'}
@@ -171,18 +171,17 @@ export default function TodayPage() {
 
     return (
         <div className="max-w-3xl mx-auto">
-            <h1 className="text-3xl font-bold mb-8 text-slate-900">Сегодня</h1>
+            <h1 className="text-2xl md:text-3xl font-bold mb-6 text-slate-900">Сегодня</h1>
 
-            <form onSubmit={addTask} className="flex flex-col gap-3 mb-10 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-                {/* ПЕРВАЯ ЛИНИЯ: Поле ввода + Приоритет + Кнопка Добавить */}
-                <div className="flex gap-3 items-start">
-                    <div className="relative flex-1 flex" ref={emojiPickerRef}>
+            <form onSubmit={addTask} className="flex flex-col gap-3 mb-10 bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+                <div className="flex flex-col sm:flex-row gap-3">
+                    <div className="relative flex-1 flex w-full" ref={emojiPickerRef}>
                         <input
                             type="text"
                             value={newTitle}
                             onChange={(e) => setNewTitle(e.target.value)}
                             placeholder="Что нужно сделать?"
-                            className="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 pr-10 text-lg"
+                            className="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 pr-10 text-base sm:text-lg"
                         />
                         <button
                             type="button"
@@ -192,7 +191,6 @@ export default function TodayPage() {
                             😀
                         </button>
 
-                        {/* Палитра стикеров */}
                         {showEmoji && (
                             <div className="absolute top-full left-0 mt-2 p-3 bg-white border border-slate-200 rounded-xl shadow-2xl z-20 w-72 grid grid-cols-6 gap-1 max-h-64 overflow-y-auto">
                                 {EMOJI_LIST.map((emoji, index) => (
@@ -209,28 +207,29 @@ export default function TodayPage() {
                         )}
                     </div>
 
-                    <select
-                        value={priority}
-                        onChange={(e) => setPriority(e.target.value as any)}
-                        className="px-4 py-3 border border-slate-300 rounded-xl bg-slate-50 font-medium focus:ring-2 focus:ring-indigo-500/50 outline-none w-36"
-                    >
-                        <option value="low">Низкий</option>
-                        <option value="med">Средний</option>
-                        <option value="high">Высокий</option>
-                    </select>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                        <select
+                            value={priority}
+                            onChange={(e) => setPriority(e.target.value as any)}
+                            className="px-4 py-3 border border-slate-300 rounded-xl bg-slate-50 font-medium focus:ring-2 focus:ring-indigo-500/50 outline-none text-sm sm:text-base w-full sm:w-36"
+                        >
+                            <option value="low">Низкий</option>
+                            <option value="med">Средний</option>
+                            <option value="high">Высокий</option>
+                        </select>
 
-                    <button
-                        type="submit"
-                        disabled={isUploading}
-                        className="px-8 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 disabled:bg-indigo-400 shadow-sm transition-colors whitespace-nowrap"
-                    >
-                        {isUploading ? 'Загрузка...' : 'Добавить'}
-                    </button>
+                        <button
+                            type="submit"
+                            disabled={isUploading}
+                            className="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 disabled:bg-indigo-400 shadow-sm transition-colors whitespace-nowrap text-sm sm:text-base w-full sm:w-auto"
+                        >
+                            {isUploading ? 'Загрузка...' : 'Добавить'}
+                        </button>
+                    </div>
                 </div>
 
-                {/* ВТОРАЯ ЛИНИЯ: Кнопка прикрепления фото (чтобы не мешала) */}
                 <div className="flex items-center gap-4">
-                    <label className="cursor-pointer flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-indigo-600 bg-slate-50 hover:bg-indigo-50 px-4 py-2 rounded-xl border border-slate-200 transition-colors w-fit">
+                    <label className="cursor-pointer flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 bg-slate-50 hover:bg-indigo-50 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl border border-slate-200 transition-colors">
                         <span>🖼️</span>
                         {imageFile ? 'Фото выбрано' : 'Прикрепить фото'}
                         <input id="file-upload" type="file" accept="image/*" className="hidden" onChange={(e) => setImageFile(e.target.files?.[0] || null)} />
@@ -241,7 +240,7 @@ export default function TodayPage() {
                             setImageFile(null);
                             const fileInput = document.getElementById('file-upload') as HTMLInputElement;
                             if (fileInput) fileInput.value = '';
-                        }} className="text-sm font-medium text-red-500 hover:text-red-700">
+                        }} className="text-xs text-red-500 hover:text-red-700">
                             Убрать фото
                         </button>
                     )}
@@ -254,7 +253,6 @@ export default function TodayPage() {
                 </div>
             ) : (
                 <div className="space-y-8">
-                    {/* Фокусные задачи */}
                     {focusTasks.length > 0 && (
                         <div>
                             <h2 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
@@ -266,7 +264,6 @@ export default function TodayPage() {
                         </div>
                     )}
 
-                    {/* Обычные задачи */}
                     {otherTasks.length > 0 && (
                         <div>
                             <h2 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-3">Другие задачи</h2>
@@ -278,7 +275,6 @@ export default function TodayPage() {
                 </div>
             )}
 
-            {/* Модальное окно с картинкой */}
             {viewingImage && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/90 p-4 backdrop-blur-sm cursor-zoom-out" onClick={() => setViewingImage(null)}>
                     <img src={viewingImage} alt="Просмотр" className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl cursor-default" onClick={(e) => e.stopPropagation()} />
