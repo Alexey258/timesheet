@@ -1,10 +1,9 @@
 import Dexie, { type Table } from 'dexie';
 
-
 export interface BaseEntity {
-    id: string; // <--- ТЕПЕРЬ UUID (строка)
+    id: string;
     updatedAt: number;
-    deletedAt?: number; // <--- Для soft-delete
+    deletedAt?: number;
 }
 
 export interface Goal extends BaseEntity {
@@ -12,7 +11,7 @@ export interface Goal extends BaseEntity {
     year: number;
     direction: string;
     isDone: boolean;
-    parentId?: string; // <--- НОВОЕ: ID родительской цели (если есть)
+    parentId?: string;
 }
 
 export interface MonthPlan extends BaseEntity {
@@ -30,7 +29,6 @@ export interface RecurringSeries extends BaseEntity {
     priority: 'low' | 'med' | 'high';
 }
 
-// Найдите интерфейс Task и добавьте в него:
 export interface Task extends BaseEntity {
     title: string;
     date: string;
@@ -43,10 +41,8 @@ export interface Task extends BaseEntity {
     monthPlanId?: string;
     seriesId?: string;
     isOccurrenceCancelled?: boolean;
-
-    // НОВОЕ:
-    emoji?: string;       // Стикер/эмодзи
-    imageUrl?: string;    // Ссылка на картинку
+    emoji?: string;
+    imageUrl?: string;
 }
 
 export interface PomodoroSession extends BaseEntity {
@@ -55,43 +51,50 @@ export interface PomodoroSession extends BaseEntity {
     completedAt: string;
 }
 
-// <--- НОВОЕ: Очередь синхронизации (Outbox)
 export interface SyncQueueItem {
-    id?: number; // автоинкремент
-    tableName: 'tasks' | 'goals' | 'monthPlans' | 'recurringSeries' | 'sessions';
+    id?: number;
+    tableName: 'tasks' | 'goals' | 'monthPlans' | 'recurringSeries' | 'sessions' | 'events';
     recordId: string;
     action: 'upsert' | 'delete';
     timestamp: number;
 }
 
+// НОВОЕ: Событие для календаря
+export interface Event extends BaseEntity {
+    title: string;
+    date: string;
+    time?: string;
+    description?: string;
+}
+
 class TimeSheetDB extends Dexie {
-    tasks!: Table<Task, string>; // <--- Теперь первичный ключ string (UUID)
+    tasks!: Table<Task, string>;
     goals!: Table<Goal, string>;
     monthPlans!: Table<MonthPlan, string>;
     recurringSeries!: Table<RecurringSeries, string>;
     sessions!: Table<PomodoroSession, string>;
-    syncQueue!: Table<SyncQueueItem, number>; // <--- Новая таблица
+    syncQueue!: Table<SyncQueueItem, number>;
+    events!: Table<Event, string>; // <--- ДОБАВИЛИ
 
     constructor() {
         super('TimeSheetDB');
-        // Версия 6 - переход на UUID и очередь
         this.version(6).stores({
             tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt',
             goals: 'id, year, direction, deletedAt',
             monthPlans: 'id, month, goalId, deletedAt',
             recurringSeries: 'id, startDate, deletedAt',
             sessions: 'id, taskId, completedAt, deletedAt',
-            syncQueue: '++id, tableName, recordId' // <--- Добавили очередь
+            syncQueue: '++id, tableName, recordId',
         });
-
-        // Версия 7 - добавлен составной индекс [date+seriesId] для оптимизации запросов
+        // Миграция на 7 версию для добавления событий
         this.version(7).stores({
-            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
+            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt',
             goals: 'id, year, direction, deletedAt',
             monthPlans: 'id, month, goalId, deletedAt',
             recurringSeries: 'id, startDate, deletedAt',
             sessions: 'id, taskId, completedAt, deletedAt',
-            syncQueue: '++id, tableName, recordId'
+            syncQueue: '++id, tableName, recordId',
+            events: 'id, date, deletedAt', // <--- ДОБАВИЛИ
         });
     }
 }

@@ -1,36 +1,35 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../db/schema';
+import { db, type Task, type Event } from '../db/schema';
 import { createTask } from '../db/dbHelpers';
 import { syncData } from '../sync/syncEngine';
 
 export default function CalendarPage() {
   const [currentDate, setCurrentDate] = useState(new Date());
-  // Выбранный день (по умолчанию — сегодня)
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toLocaleDateString('sv-SE'));
   const [newTaskTitle, setNewTaskTitle] = useState('');
+
+  // Состояния для создания события
+  const [newEventTitle, setNewEventTitle] = useState('');
+  const [newEventTime, setNewEventTime] = useState('12:00');
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
 
-  const monthNames = [
-    "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
-    "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
-  ];
+  const monthNames = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 
-  // Получаем ВСЕ задачи из базы (кроме удаленных)
-  const allTasks = useLiveQuery(
-    () => db.tasks.filter(t => !t.deletedAt).toArray()
-  ) || [];
+  // Загружаем данные
+  const allTasks = useLiveQuery(() => db.tasks.filter(t => !t.deletedAt).toArray()) || [];
+  const allEvents = useLiveQuery(() => db.events.filter(e => !e.deletedAt).toArray()) || [];
 
-  // ФИЛЬТРАЦИЯ: Оставляем только задачи на выбранный день
   const selectedDayTasks = allTasks.filter(t => t.date === selectedDate);
+  const selectedDayEvents = allEvents.filter(e => e.date === selectedDate).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 
-  // Логика генерации сетки календаря
+  // Логика календаря
   const getDaysInMonth = (y: number, m: number) => new Date(y, m + 1, 0).getDate();
   const getFirstDayOfMonth = (y: number, m: number) => {
     const day = new Date(y, m, 1).getDay();
-    return day === 0 ? 6 : day - 1; // Пн = 0, Вс = 6
+    return day === 0 ? 6 : day - 1;
   };
 
   const daysInMonth = getDaysInMonth(year, month);
@@ -39,14 +38,14 @@ export default function CalendarPage() {
   const prevMonth = () => setCurrentDate(new Date(year, month - 1, 1));
   const nextMonth = () => setCurrentDate(new Date(year, month + 1, 1));
 
-  // Добавление задачи на выбранный день
+  // Добавление задачи
   const handleAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTaskTitle.trim()) return;
 
     await createTask({
       title: newTaskTitle.trim(),
-      date: selectedDate, // Привязываем к выбранному дню!
+      date: selectedDate,
       isDone: false,
       priority: 'med',
       importance: 'med',
@@ -59,19 +58,34 @@ export default function CalendarPage() {
     setNewTaskTitle('');
   };
 
+  // Добавление события
+  const handleAddEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newEventTitle.trim()) return;
+
+    await db.events.add({
+      id: crypto.randomUUID(),
+      title: newEventTitle.trim(),
+      date: selectedDate,
+      time: newEventTime,
+      updatedAt: Date.now(),
+    });
+
+    syncData().catch(console.error);
+    setNewEventTitle('');
+  };
+
   const renderDays = () => {
     const days = [];
-    for (let i = 0; i < firstDay; i++) {
-      days.push(<div key={`empty-${i}`} className="h-10"></div>);
-    }
+    for (let i = 0; i < firstDay; i++) days.push(<div key={`empty-${i}`} className="h-10"></div>);
 
     for (let d = 1; d <= daysInMonth; d++) {
       const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
       const isSelected = selectedDate === dateStr;
       const isToday = new Date().toLocaleDateString('sv-SE') === dateStr;
 
-      // Считаем задачи именно на этот день
-      const dayTasksCount = allTasks.filter(t => t.date === dateStr).length;
+      const hasTasks = allTasks.some(t => t.date === dateStr);
+      const hasEvents = allEvents.some(e => e.date === dateStr);
 
       days.push(
         <div
@@ -82,17 +96,15 @@ export default function CalendarPage() {
             }`}
         >
           <span>{d}</span>
-          {dayTasksCount > 0 && (
-            <div className={`absolute bottom-1 w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-indigo-500'}`}></div>
-          )}
+          <div className="absolute bottom-1 flex gap-1">
+            {hasTasks && <div className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-indigo-500'}`}></div>}
+            {hasEvents && <div className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-orange-500'}`}></div>}
+          </div>
         </div>
       );
     }
     return days;
   };
-
-  // Форматируем дату для красивого вывода (29.11.2026)
-  const formattedSelectedDate = selectedDate.split('-').reverse().join('.');
 
   return (
     <div className="max-w-5xl mx-auto flex flex-col md:flex-row gap-8">
@@ -100,15 +112,9 @@ export default function CalendarPage() {
       {/* ЛЕВАЯ КОЛОНКА: Календарь */}
       <div className="w-full md:w-1/2 bg-white p-6 rounded-2xl shadow-sm border border-slate-200 h-fit">
         <div className="flex items-center justify-between mb-6">
-          <button onClick={prevMonth} className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500">
-            &larr;
-          </button>
-          <h2 className="text-xl font-bold text-slate-800">
-            {monthNames[month]} {year}
-          </h2>
-          <button onClick={nextMonth} className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500">
-            &rarr;
-          </button>
+          <button onClick={prevMonth} className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500">&larr;</button>
+          <h2 className="text-xl font-bold text-slate-800">{monthNames[month]} {year}</h2>
+          <button onClick={nextMonth} className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500">&rarr;</button>
         </div>
 
         <div className="grid grid-cols-7 gap-1 mb-2 text-center text-xs font-semibold text-slate-400 uppercase">
@@ -120,41 +126,71 @@ export default function CalendarPage() {
         </div>
       </div>
 
-      {/* ПРАВАЯ КОЛОНКА: Задачи на выбранный день */}
+      {/* ПРАВАЯ КОЛОНКА: События и Задачи */}
       <div className="w-full md:w-1/2 flex flex-col gap-6">
+
+        {/* БЛОК СОБЫТИЙ */}
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-          <h3 className="text-lg font-bold text-slate-800 mb-4">
-            Задачи на {formattedSelectedDate}
+          <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+            <span>📅</span> События на {selectedDate.split('-').reverse().join('.')}
           </h3>
 
-          {/* Форма быстрого добавления прямо в календаре */}
-          <form onSubmit={handleAddTask} className="flex gap-2 mb-6">
+          <form onSubmit={handleAddEvent} className="flex gap-2 mb-4">
+            <input
+              type="time"
+              value={newEventTime}
+              onChange={(e) => setNewEventTime(e.target.value)}
+              className="px-2 py-2 border border-slate-300 rounded-lg text-sm w-24"
+            />
+            <input
+              type="text"
+              value={newEventTitle}
+              onChange={(e) => setNewEventTitle(e.target.value)}
+              placeholder="Встреча, звонок..."
+              className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none"
+            />
+            <button type="submit" className="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 font-medium">+</button>
+          </form>
+
+          <div className="space-y-2">
+            {selectedDayEvents.length === 0 ? (
+              <p className="text-slate-400 text-sm">Событий нет.</p>
+            ) : (
+              selectedDayEvents.map(event => (
+                <div key={event.id} className="flex items-center gap-3 p-3 bg-orange-50 border border-orange-100 rounded-xl">
+                  <span className="text-orange-600 font-bold font-mono text-sm">{event.time}</span>
+                  <span className="text-slate-700 text-sm font-medium">{event.title}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* БЛОК ЗАДАЧ */}
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+          <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+            <span>✅</span> Задачи на этот день
+          </h3>
+
+          <form onSubmit={handleAddTask} className="flex gap-2 mb-4">
             <input
               type="text"
               value={newTaskTitle}
               onChange={(e) => setNewTaskTitle(e.target.value)}
-              placeholder="Добавить задачу на этот день..."
-              className="flex-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-500 text-sm"
+              placeholder="Новая задача..."
+              className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none"
             />
-            <button type="submit" className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors">
-              +
-            </button>
+            <button type="submit" className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium">+</button>
           </form>
 
-          {/* СПИСОК ЗАДАЧ (только на выбранный день) */}
           <div className="space-y-2">
             {selectedDayTasks.length === 0 ? (
-              <p className="text-slate-400 text-sm py-4 text-center">На этот день задач нет.</p>
+              <p className="text-slate-400 text-sm">Задач нет.</p>
             ) : (
               selectedDayTasks.map(task => (
-                <div key={task.id} className="flex items-center gap-3 p-3 bg-slate-50 hover:bg-slate-100 rounded-xl transition-colors border border-slate-100">
-                  <input
-                    type="checkbox"
-                    checked={task.isDone}
-                    readOnly
-                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <span className={task.isDone ? 'line-through text-slate-400' : 'text-slate-700'}>
+                <div key={task.id} className="flex items-center gap-3 p-3 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-100">
+                  <input type="checkbox" checked={task.isDone} readOnly className="w-4 h-4 rounded" />
+                  <span className={task.isDone ? 'line-through text-slate-400 text-sm' : 'text-slate-700 text-sm'}>
                     {task.title}
                   </span>
                 </div>
@@ -162,6 +198,7 @@ export default function CalendarPage() {
             )}
           </div>
         </div>
+
       </div>
     </div>
   );

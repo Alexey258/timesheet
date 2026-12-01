@@ -2,103 +2,106 @@ import { supabase } from './supabaseClient';
 import { db } from '../db/schema';
 
 export async function syncData() {
-    //Получение токена пользователя
     const { data: { user }, error } = await supabase.auth.getUser();
 
-    // Если пользователь заблокирован (403) или нет сессии
-    if (error?.status === 403) {
-        throw new Error('403 Forbidden'); // Пробрасываем ошибку наверх
-    }
-    if (!user) {
-        console.log('Нет активного пользователя, синхронизация отменена');
-        return;
-    }
+    if (error?.status === 403) throw new Error('403 Forbidden');
+    if (!user) return;
 
     try {
-        // --- ЧАСТЬ 1: ОТПРАВЛЯЕМ ЛОКАЛЬНЫЕ ИЗМЕНЕНИЯ (PUSH) ---
+        // --- 1. PUSH (Отправляем задачи) ---
         const queue = await db.syncQueue.toArray();
-
         if (queue.length > 0) {
             const tasksToSync = queue.filter(q => q.tableName === 'tasks');
-
             if (tasksToSync.length > 0) {
                 const taskIds = tasksToSync.map(q => q.recordId);
                 const localTasks = await db.tasks.where('id').anyOf(taskIds).toArray();
 
-                // Отправляем задачи в Supabase, жестко привязывая их к ID текущего пользователя
-                const { error: pushError } = await supabase.from('tasks').upsert(localTasks.map(t => ({
-                    id: t.id,
-                    user_id: user.id,
-                    title: t.title,
-                    date: t.date,
-                    isDone: t.isDone,
-                    priority: t.priority,
-                    importance: t.importance,
-                    isFocus: t.isFocus,
-                    pomodoroDone: t.pomodoroDone,
-                    pomodoroPlan: t.pomodoroPlan,
-                    monthPlanId: t.monthPlanId,
-                    seriesId: t.seriesId,
+                await supabase.from('tasks').upsert(localTasks.map(t => ({
+                    id: t.id, user_id: user.id, title: t.title, date: t.date, isDone: t.isDone,
+                    priority: t.priority, importance: t.importance, isFocus: t.isFocus,
+                    pomodoroDone: t.pomodoroDone, pomodoroPlan: t.pomodoroPlan,
+                    monthPlanId: t.monthPlanId, seriesId: t.seriesId,
                     isOccurrenceCancelled: t.isOccurrenceCancelled || false,
-                    imageUrl: t.imageUrl || null,
-                    updatedAt: t.updatedAt,
-                    deletedAt: t.deletedAt || null
+                    imageUrl: t.imageUrl || null, updatedAt: t.updatedAt, deletedAt: t.deletedAt || null
                 })));
-
-                if (pushError) {
-                    console.error("Ошибка при отправке задач в облако:", pushError);
-                }
             }
-
-            // Очищаем очередь (можно очищать только если push прошел успешно, но для простоты очищаем так)
             await db.syncQueue.clear();
         }
 
-        // --- ЧАСТЬ 2: ЗАБИРАЕМ ОБЛАЧНЫЕ ИЗМЕНЕНИЯ (PULL) ---
-        // Запрашиваем ТОЛЬКО задачи текущего пользователя
-        const { data: remoteTasks, error: pullError } = await supabase
-            .from('tasks')
-            .select('*')
-            .eq('user_id', user.id);
-
-        if (pullError) {
-            console.error("Ошибка при получении задач из облака:", pullError);
-            return;
-        }
-
+        // --- 2. PULL (Забираем задачи) ---
+        const { data: remoteTasks } = await supabase.from('tasks').select('*').eq('user_id', user.id);
         if (remoteTasks) {
             await db.transaction('rw', db.tasks, async () => {
-
-                // Очищаем локальную таблицу задач, чтобы удалить "фантомные" данные от других аккаунтов
-                // Внимание: это удалит локальные задачи, которых нет в облаке (если они не успели синхронизироваться, они пропадут)
-                // Если боитесь потерять, закомментируйте строчку ниже:
-                await db.tasks.clear();
-
-                // Записываем свежие задачи из облака в локальную базу
                 for (const rt of remoteTasks) {
-                    await db.tasks.put({
-                        id: rt.id,
-                        title: rt.title,
-                        date: rt.date,
-                        isDone: rt.isDone,
-                        priority: rt.priority,
-                        importance: rt.importance,
-                        isFocus: rt.isFocus,
-                        pomodoroDone: rt.pomodoroDone,
-                        pomodoroPlan: rt.pomodoroPlan,
-                        monthPlanId: rt.monthPlanId,
-                        seriesId: rt.seriesId,
-                        isOccurrenceCancelled: rt.isOccurrenceCancelled,
-                        imageUrl: rt.imageUrl || undefined,
-                        updatedAt: rt.updatedAt,
-                        deletedAt: rt.deletedAt || undefined
-                    });
+                    const localTask = await db.tasks.get(rt.id);
+                    if (!localTask || rt.updatedAt > localTask.updatedAt) {
+                        await db.tasks.put({
+                            id: rt.id, title: rt.title, date: rt.date, isDone: rt.isDone,
+                            priority: rt.priority, importance: rt.importance, isFocus: rt.isFocus,
+                            pomodoroDone: rt.pomodoroDone, pomodoroPlan: rt.pomodoroPlan,
+                            monthPlanId: rt.monthPlanId, seriesId: rt.seriesId,
+                            isOccurrenceCancelled: rt.isOccurrenceCancelled,
+                            imageUrl: rt.imageUrl || undefined, updatedAt: rt.updatedAt, deletedAt: rt.deletedAt || undefined
+                        });
+                    }
+                }
+            });
+        }
+
+        // --- 3. СИНХРОНИЗАЦИЯ СОБЫТИЙ (PUSH) ---
+        const allLocalEvents = await db.events.toArray();
+        if (allLocalEvents.length > 0) {
+            await supabase.from('events').upsert(allLocalEvents.map(e => ({
+                id: e.id, user_id: user.id, title: e.title, date: e.date,
+                time: e.time || null, updatedAt: e.updatedAt, deletedAt: e.deletedAt || null
+            })));
+        }
+
+        // --- 4. СИНХРОНИЗАЦИЯ СОБЫТИЙ (PULL) ---
+        const { data: remoteEvents } = await supabase.from('events').select('*').eq('user_id', user.id);
+        if (remoteEvents) {
+            await db.transaction('rw', db.events, async () => {
+                for (const re of remoteEvents) {
+                    const localEvent = await db.events.get(re.id);
+                    if (!localEvent || re.updatedAt > localEvent.updatedAt) {
+                        await db.events.put({
+                            id: re.id, title: re.title, date: re.date,
+                            time: re.time || undefined, updatedAt: re.updatedAt, deletedAt: re.deletedAt || undefined
+                        });
+                    }
+                }
+            });
+        }
+
+        // --- 5. СИНХРОНИЗАЦИЯ ЦЕЛЕЙ (PUSH) ---
+        const allLocalGoals = await db.goals.toArray();
+        if (allLocalGoals.length > 0) {
+            await supabase.from('goals').upsert(allLocalGoals.map(g => ({
+                id: g.id, user_id: user.id, title: g.title, year: g.year,
+                direction: g.direction, isDone: g.isDone,
+                updatedAt: g.updatedAt, deletedAt: g.deletedAt || null
+            })));
+        }
+
+        // --- 6. СИНХРОНИЗАЦИЯ ЦЕЛЕЙ (PULL) ---
+        const { data: remoteGoals } = await supabase.from('goals').select('*').eq('user_id', user.id);
+        if (remoteGoals) {
+            await db.transaction('rw', db.goals, async () => {
+                for (const rg of remoteGoals) {
+                    const localGoal = await db.goals.get(rg.id);
+                    if (!localGoal || rg.updatedAt > localGoal.updatedAt) {
+                        await db.goals.put({
+                            id: rg.id, title: rg.title, year: rg.year,
+                            direction: rg.direction, isDone: rg.isDone,
+                            updatedAt: rg.updatedAt, deletedAt: rg.deletedAt || undefined
+                        });
+                    }
                 }
             });
         }
 
         console.log('Синхронизация завершена успешно!');
     } catch (error) {
-        console.error('Критическая ошибка синхронизации:', error);
+        console.error('Ошибка синхронизации:', error);
     }
 }

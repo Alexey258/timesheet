@@ -16,7 +16,8 @@ export default function WeekPage() {
     const diff = today.getDate() - day + (day === 0 ? -6 : 1);
     startOfWeek.setDate(diff);
 
-    const weekDays = [];
+    // Явно типизируем массив
+    const weekDays: { dateStr: string; dayName: string; dayNumber: number; isToday: boolean }[] = [];
     for (let i = 0; i < 7; i++) {
         const d = new Date(startOfWeek);
         d.setDate(startOfWeek.getDate() + i);
@@ -92,7 +93,6 @@ export default function WeekPage() {
         <div className="max-w-7xl mx-auto">
             <h1 className="text-2xl md:text-3xl font-bold text-slate-900 mb-6">Неделя</h1>
 
-            {/* Форма обычной задачи */}
             <form onSubmit={addTask} className="flex flex-col md:flex-row gap-2 mb-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
                 <input
                     type="text"
@@ -127,17 +127,14 @@ export default function WeekPage() {
                 </div>
             </form>
 
-            {/* Форма повторяющихся задач */}
             <RecurringForm />
 
-            {/* Сетка недели (на мобилке в 1 колонку, на ПК в 7) */}
             <div className="grid grid-cols-1 md:grid-cols-7 gap-4 mt-6">
                 {weekDays.map((day) => {
                     const dayTasks = tasks.filter(t => t.date === day.dateStr && !t.isOccurrenceCancelled);
 
                     return (
                         <div key={day.dateStr} className={`flex flex-col gap-3 p-3 md:p-0 rounded-xl md:rounded-none ${day.isToday ? 'bg-indigo-50/50 md:bg-slate-100 border border-indigo-100 md:border-0' : ''}`}>
-                            {/* Заголовок дня */}
                             <div className={`text-center pb-2 border-b flex md:flex-col items-center justify-center gap-2 md:gap-0 ${day.isToday ? 'border-indigo-200 md:border-slate-300' : 'border-slate-200 md:border-slate-300'}`}>
                                 <div className="text-xs md:text-sm text-slate-500 uppercase tracking-wider">{day.dayName}</div>
                                 <div className={`text-xl md:text-2xl font-semibold ${day.isToday ? 'text-indigo-600 md:text-red-500' : 'text-slate-900'}`}>

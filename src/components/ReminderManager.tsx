@@ -1,51 +1,46 @@
-import { useEffect } from 'react';
-import { db } from '../db/schema';
+import { useEffect, useState } from 'react';
+import { db, type Event } from '../db/schema';
 import { useLiveQuery } from 'dexie-react-hooks';
 
 export default function ReminderManager() {
-    // Запрашиваем разрешение на уведомления
-    useEffect(() => {
-        if ('Notification' in window && Notification.permission === 'default') {
-            Notification.requestPermission();
-        }
-    }, []);
+    const [reminders, setReminders] = useState<string[]>([]);
 
-    const today = new Date().toISOString().split('T')[0];
-
-    // Загружаем события. Добавляем проверку, что db.events существует.
-    const events = useLiveQuery(async () => {
-        if (!db || !db.events) return [];
-        return await db.events.where('date').equals(today).toArray();
-    }) || [];
+    // Получаем события на сегодня
+    const today = new Date().toLocaleDateString('sv-SE');
+    const todayEvents = useLiveQuery(
+        () => db.events.where('date').equals(today).filter(e => !e.deletedAt).toArray()
+    ) || [];
 
     useEffect(() => {
+        // Проверяем каждую минуту, не пора ли напомнить
         const interval = setInterval(() => {
-            if (Notification.permission !== 'granted') return;
-
             const now = new Date();
-            const currentHour = now.getHours();
-            const currentMin = now.getMinutes();
+            const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
-            events.forEach(ev => {
-                if (!ev.timeStart) return;
+            todayEvents.forEach((ev: Event) => {
+                if (ev.time === currentTime) {
+                    const msg = `Напоминание: ${ev.title}`;
+                    setReminders(prev => [...prev, msg]);
 
-                const [evHour, evMin] = ev.timeStart.split(':').map(Number);
-                const diffMins = (evHour * 60 + evMin) - (currentHour * 60 + currentMin);
-
-                if (diffMins === 15 || diffMins === 0) {
-                    const notificationKey = `notified_${ev.id}_${ev.timeStart}`;
-                    if (!sessionStorage.getItem(notificationKey)) {
-                        new Notification('Напоминание', {
-                            body: diffMins === 0 ? `Сейчас: ${ev.title}` : `Через 15 минут: ${ev.title}`,
-                        });
-                        sessionStorage.setItem(notificationKey, 'true');
+                    // Показываем системное уведомление, если разрешено
+                    if (Notification.permission === 'granted') {
+                        new Notification('Таймшит', { body: msg });
                     }
                 }
             });
-        }, 60000);
+        }, 60000); // Раз в минуту
 
         return () => clearInterval(interval);
-    }, [events]);
+    }, [todayEvents]);
 
-    return null;
+    return (
+        <div className="fixed top-4 right-4 z-50 flex flex-col gap-2">
+            {reminders.map((msg, idx) => (
+                <div key={idx} className="bg-white border-l-4 border-indigo-500 p-4 rounded shadow-lg animate-in slide-in-from-right">
+                    {msg}
+                    <button onClick={() => setReminders(prev => prev.filter((_, i) => i !== idx))} className="ml-4 text-slate-400 hover:text-slate-700">✕</button>
+                </div>
+            ))}
+        </div>
+    );
 }

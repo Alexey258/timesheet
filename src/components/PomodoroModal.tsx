@@ -1,5 +1,4 @@
 import { useTimerStore } from '../stores/timerStore';
-import { db } from '../db/schema';
 import { updateTask } from '../db/dbHelpers';
 import { syncData } from '../sync/syncEngine';
 
@@ -13,7 +12,6 @@ export default function PomodoroModal() {
 
     if (!showCompletionModal || !activeTaskId) return null;
 
-    // Получаем информацию о задаче (через хук useLiveQuery нельзя, так как это не рендер списка, сделаем проще)
     const handleComplete = async (isDone: boolean) => {
         if (isDone) {
             await updateTask(activeTaskId, { isDone: true });

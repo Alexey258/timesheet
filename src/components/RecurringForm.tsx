@@ -8,7 +8,7 @@ export default function RecurringForm() {
     const [title, setTitle] = useState('');
     const [rule, setRule] = useState<'daily' | 'weekly'>('daily');
     const [priority, setPriority] = useState<'low' | 'med' | 'high'>('med');
-    const [startDate, setStartDate] = useState(new Date().toLocaleDateString('sv-SE'));
+    const [startDate] = useState(new Date().toLocaleDateString('sv-SE')); // Убрали setStartDate
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -23,13 +23,8 @@ export default function RecurringForm() {
             updatedAt: Date.now(),
         };
 
-        // 1. Сохраняем саму серию
         await db.recurringSeries.add(newSeries);
-
-        // 2. Генерируем задачи на 14 дней вперед
         const count = await materializeSeries(newSeries, new Date(startDate), 14);
-
-        // 3. Синхронизируем
         syncData().catch(console.error);
 
         alert(`Серия создана! Сгенерировано задач: ${count}`);
