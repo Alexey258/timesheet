@@ -3,6 +3,7 @@ import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useTimerStore } from '../stores/timerStore';
 import FloatingTimer from '../components/FloatingTimer';
 import PomodoroModal from '../components/PomodoroModal';
+import PushSubscriber from '../components/PushSubscriber'; // <--- ДОБАВИЛИ ИМПОРТ
 import { supabase } from '../sync/supabaseClient';
 import { db } from '../db/schema';
 
@@ -10,7 +11,7 @@ export default function AppLayout() {
     const tick = useTimerStore(state => state.tick);
     const navigate = useNavigate();
     const [email, setEmail] = useState<string | null>(null);
-    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false); // <--- Состояние для меню
+    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
     useEffect(() => {
         const interval = setInterval(() => tick(), 1000);
@@ -70,7 +71,7 @@ export default function AppLayout() {
                             key={item.path}
                             to={item.path}
                             end={item.index}
-                            onClick={() => setIsMobileMenuOpen(false)} // Закрываем меню при клике на ссылку
+                            onClick={() => setIsMobileMenuOpen(false)}
                             className={({ isActive }) => `p-2 rounded-lg transition-colors ${isActive ? 'bg-slate-900 text-white shadow-sm' : 'hover:bg-slate-100 text-slate-700'}`}
                         >
                             {item.label}
@@ -115,6 +116,7 @@ export default function AppLayout() {
             </main>
 
             <FloatingTimer />
+            <PushSubscriber />
             <PomodoroModal />
         </div>
     );
