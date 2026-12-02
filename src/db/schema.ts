@@ -16,7 +16,7 @@ export interface Goal extends BaseEntity {
 
 export interface MonthPlan extends BaseEntity {
     title: string;
-    month: string;
+    month: string; // формат "YYYY-MM"
     goalId?: string;
     isDone: boolean;
 }
@@ -59,7 +59,6 @@ export interface SyncQueueItem {
     timestamp: number;
 }
 
-// НОВОЕ: Событие для календаря
 export interface Event extends BaseEntity {
     title: string;
     date: string;
@@ -74,7 +73,7 @@ class TimeSheetDB extends Dexie {
     recurringSeries!: Table<RecurringSeries, string>;
     sessions!: Table<PomodoroSession, string>;
     syncQueue!: Table<SyncQueueItem, number>;
-    events!: Table<Event, string>; // <--- ДОБАВИЛИ
+    events!: Table<Event, string>;
 
     constructor() {
         super('TimeSheetDB');
@@ -86,7 +85,6 @@ class TimeSheetDB extends Dexie {
             sessions: 'id, taskId, completedAt, deletedAt',
             syncQueue: '++id, tableName, recordId',
         });
-        // Миграция на 7 версию для добавления событий
         this.version(7).stores({
             tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt',
             goals: 'id, year, direction, deletedAt',
@@ -94,7 +92,17 @@ class TimeSheetDB extends Dexie {
             recurringSeries: 'id, startDate, deletedAt',
             sessions: 'id, taskId, completedAt, deletedAt',
             syncQueue: '++id, tableName, recordId',
-            events: 'id, date, deletedAt', // <--- ДОБАВИЛИ
+            events: 'id, date, deletedAt',
+        });
+        // Версия 8: чтобы убрать варнинг
+        this.version(8).stores({
+            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt',
+            goals: 'id, year, direction, deletedAt',
+            monthPlans: 'id, month, goalId, deletedAt',
+            recurringSeries: 'id, startDate, deletedAt',
+            sessions: 'id, taskId, completedAt, deletedAt',
+            syncQueue: '++id, tableName, recordId',
+            events: 'id, date, deletedAt',
         });
     }
 }
