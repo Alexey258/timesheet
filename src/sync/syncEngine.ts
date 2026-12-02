@@ -8,7 +8,7 @@ export async function syncData() {
     if (!user) return;
 
     try {
-        // --- 1. PUSH (Отправляем задачи) ---
+        // --- 1. ОТПРАВЛЯЕМ ЗАДАЧИ ---
         const queue = await db.syncQueue.toArray();
         if (queue.length > 0) {
             const tasksToSync = queue.filter(q => q.tableName === 'tasks');
@@ -28,7 +28,7 @@ export async function syncData() {
             await db.syncQueue.clear();
         }
 
-        // --- 2. PULL (Забираем задачи) ---
+        // --- 2. ЗАБИРАЕМ ЗАДАЧИ ---
         const { data: remoteTasks } = await supabase.from('tasks').select('*').eq('user_id', user.id);
         if (remoteTasks) {
             await db.transaction('rw', db.tasks, async () => {
@@ -48,7 +48,7 @@ export async function syncData() {
             });
         }
 
-        // --- 3. СИНХРОНИЗАЦИЯ СОБЫТИЙ (PUSH) ---
+        // --- 3. СИНХРОНИЗАЦИЯ СОБЫТИЙ (PUSH & PULL) ---
         const allLocalEvents = await db.events.toArray();
         if (allLocalEvents.length > 0) {
             await supabase.from('events').upsert(allLocalEvents.map(e => ({
@@ -57,7 +57,6 @@ export async function syncData() {
             })));
         }
 
-        // --- 4. СИНХРОНИЗАЦИЯ СОБЫТИЙ (PULL) ---
         const { data: remoteEvents } = await supabase.from('events').select('*').eq('user_id', user.id);
         if (remoteEvents) {
             await db.transaction('rw', db.events, async () => {
@@ -73,34 +72,26 @@ export async function syncData() {
             });
         }
 
-        // --- 5. СИНХРОНИЗАЦИЯ ЦЕЛЕЙ (PUSH) ---
-        const allLocalGoals = await db.goals.toArray();
-        if (allLocalGoals.length > 0) {
-            await supabase.from('goals').upsert(allLocalGoals.map(g => ({
-                id: g.id, user_id: user.id, title: g.title, year: g.year,
-                direction: g.direction, isDone: g.isDone,
-                updatedAt: g.updatedAt, deletedAt: g.deletedAt || null
+        // --- 4. СИНХРОНИЗАЦИЯ СЕССИЙ (ПОМИДОРОВ) ---
+        const allSessions = await db.sessions.toArray();
+        if (allSessions.length > 0) {
+            await supabase.from('sessions').upsert(allSessions.map(s => ({
+                id: s.id, user_id: user.id, task_id: s.taskId, duration_min: s.durationMin,
+                completed_at: s.completedAt, "updatedAt": s.updatedAt, "deletedAt": s.deletedAt || null
             })));
         }
 
-        // --- 6. СИНХРОНИЗАЦИЯ ЦЕЛЕЙ (PULL) ---
-        const { data: remoteGoals } = await supabase.from('goals').select('*').eq('user_id', user.id);
-        if (remoteGoals) {
-            await db.transaction('rw', db.goals, async () => {
-                for (const rg of remoteGoals) {
-                    const localGoal = await db.goals.get(rg.id);
-                    if (!localGoal || rg.updatedAt > localGoal.updatedAt) {
-                        await db.goals.put({
-                            id: rg.id, title: rg.title, year: rg.year,
-                            direction: rg.direction, isDone: rg.isDone,
-                            updatedAt: rg.updatedAt, deletedAt: rg.deletedAt || undefined
-                        });
-                    }
-                }
-            });
+        // --- 5. СИНХРОНИЗАЦИЯ СЕРИЙ (РУТИНЫ) ---
+        const allSeries = await db.recurringSeries.toArray();
+        if (allSeries.length > 0) {
+            await supabase.from('recurring_series').upsert(allSeries.map(s => ({
+                id: s.id, user_id: user.id, title: s.title, rule: s.rule,
+                start_date: s.startDate, end_date: s.endDate || null, priority: s.priority,
+                "updatedAt": s.updatedAt, "deletedAt": s.deletedAt || null
+            })));
         }
 
-        console.log('Синхронизация завершена успешно!');
+        console.log('Полная синхронизация завершена успешно!');
     } catch (error) {
         console.error('Ошибка синхронизации:', error);
     }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type Task, type Event } from '../db/schema';
+import { db } from '../db/schema';
 import { createTask } from '../db/dbHelpers';
 import { syncData } from '../sync/syncEngine';
 
@@ -92,7 +92,7 @@ export default function CalendarPage() {
           key={d}
           onClick={() => setSelectedDate(dateStr)}
           className={`h-10 w-10 flex flex-col items-center justify-center rounded-full cursor-pointer relative transition-colors ${isSelected ? 'bg-indigo-600 text-white shadow-md' :
-              isToday ? 'bg-indigo-100 text-indigo-700 font-bold' : 'hover:bg-slate-100 text-slate-700'
+            isToday ? 'bg-indigo-100 text-indigo-700 font-bold' : 'hover:bg-slate-100 text-slate-700'
             }`}
         >
           <span>{d}</span>
