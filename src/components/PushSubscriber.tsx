@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../sync/supabaseClient';
 
 // Вставьте сюда ваш Public Key из Шага 1
-const VAPID_PUBLIC_KEY = 'BA...ваш_публичный_ключ...';
+const VAPID_PUBLIC_KEY = 'BEa--JYG3eu0aOicDVfsetXE_xrH_8JmP93yqVtr1hmkiT35sFLJ-2xWP3t7gmYnNkGmcDicpoaxL0ihUFoJyr8';
 
 export default function PushSubscriber() {
     const [isSubscribed, setIsSubscribed] = useState(false);
