@@ -1,54 +1,75 @@
-# React + TypeScript + Vite
+⏱ Таймшит — Личный трекер задач и времени
+Полноценное Progressive Web App (PWA) для управления задачами, целями и временем с синхронизацией в облаке и Push-уведомлениями.
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+🚀 Основные возможности
+Горизонты планирования: Год (цели) → Месяц (планы) → Неделя (задачи) → День.
 
-Currently, two official plugins are available:
+Pomodoro-таймер: Настраиваемые интервалы, звук, мини-таймер при сворачивании.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+Календарь событий: Встречи и звонки с напоминаниями (Push-уведомления).
 
-## Expanding the ESLint configuration
+Повторяющиеся задачи (Рутина): Автоматическая генерация задач на день/неделю.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+Фокус дня: Выделение до 3 главных задач на день.
 
-```js
-export default tseslint.config({
-  extends: [
-    // Remove ...tseslint.configs.recommended and replace with this
-    ...tseslint.configs.recommendedTypeChecked,
-    // Alternatively, use this for stricter rules
-    ...tseslint.configs.strictTypeChecked,
-    // Optionally, add this for stylistic rules
-    ...tseslint.configs.stylisticTypeChecked,
-  ],
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
-```
+Синхронизация: Все данные (задачи, цели, события, планы, сессии) хранятся в Supabase.
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Безопасность: Row Level Security (RLS) — каждый пользователь видит только свои данные.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+PWA: Установка на компьютер и телефон (iOS/Android), оффлайн-режим.
 
-export default tseslint.config({
-  plugins: {
-    // Add the react-x and react-dom plugins
-    'react-x': reactX,
-    'react-dom': reactDom,
-  },
-  rules: {
-    // other rules...
-    // Enable its recommended typescript rules
-    ...reactX.configs['recommended-typescript'].rules,
-    ...reactDom.configs.recommended.rules,
-  },
-})
-```
+🛠 Технологии
+Frontend: React, TypeScript, Vite, Tailwind CSS, Zustand.
+
+База данных (локальная): Dexie.js (IndexedDB) — для работы оффлайн.
+
+База данных (облачная): Supabase (PostgreSQL + Auth + RLS + Edge Functions).
+
+Push-уведомления: Web Push API, Service Worker, Supabase Cron.
+
+Деплой: Netlify.
+
+📦 Установка и запуск
+bash
+# 1. Клонируйте репозиторий
+git clone <ссылка_на_ваш_репозиторий>
+cd timesheet
+
+# 2. Установите зависимости
+npm install
+
+# 3. Создайте файл .env и добавьте ключи Supabase
+# VITE_SUPABASE_URL=ваш_url
+# VITE_SUPABASE_ANON_KEY=ваш_anon_key
+
+# 4. Запустите сервер для разработки
+npm run dev
+🗄️ Структура базы данных (Supabase)
+В облаке созданы следующие таблицы:
+
+tasks — задачи (с привязкой к пользователю, приоритетом, помидорами).
+
+events — события календаря.
+
+goals — годовые цели (с поддержкой подцелей).
+
+month_plans — планы на месяц.
+
+recurring_series — правила повторяющихся задач.
+
+pomodoro_sessions — история помидоров.
+
+push_subscriptions — подписки на Push-уведомления.
+
+🔐 Безопасность
+Все таблицы защищены политиками RLS. Пользователь может читать и изменять только строки, где user_id = auth.uid().
+
+📱 Установка PWA
+Компьютер (Chrome): нажмите на иконку установки в адресной строке.
+
+iPhone (Safari): «Поделиться» → «На экран «Домой»».
+
+Android (Chrome): меню → «Установить приложение».
+
+📄 Лицензия
+MIT
