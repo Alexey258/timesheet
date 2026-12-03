@@ -8,7 +8,7 @@ export async function syncData() {
     if (!user) return;
 
     try {
-        // --- 1. ОТПРАВЛЯЕМ ЗАДАЧИ ---
+        // --- 1. PUSH задачи ---
         const queue = await db.syncQueue.toArray();
         if (queue.length > 0) {
             const tasksToSync = queue.filter(q => q.tableName === 'tasks');
@@ -28,7 +28,7 @@ export async function syncData() {
             await db.syncQueue.clear();
         }
 
-        // --- 2. ЗАБИРАЕМ ЗАДАЧИ ---
+        // --- 2. PULL задачи ---
         const { data: remoteTasks } = await supabase.from('tasks').select('*').eq('user_id', user.id);
         if (remoteTasks) {
             await db.transaction('rw', db.tasks, async () => {
@@ -48,7 +48,7 @@ export async function syncData() {
             });
         }
 
-        // --- 3. СИНХРОНИЗАЦИЯ СОБЫТИЙ (PUSH & PULL) ---
+        // --- 3. PUSH события ---
         const allLocalEvents = await db.events.toArray();
         if (allLocalEvents.length > 0) {
             await supabase.from('events').upsert(allLocalEvents.map(e => ({
@@ -57,6 +57,7 @@ export async function syncData() {
             })));
         }
 
+        // --- 4. PULL события ---
         const { data: remoteEvents } = await supabase.from('events').select('*').eq('user_id', user.id);
         if (remoteEvents) {
             await db.transaction('rw', db.events, async () => {
@@ -72,26 +73,117 @@ export async function syncData() {
             });
         }
 
-        // --- 4. СИНХРОНИЗАЦИЯ СЕССИЙ (ПОМИДОРОВ) ---
-        const allSessions = await db.sessions.toArray();
-        if (allSessions.length > 0) {
-            await supabase.from('sessions').upsert(allSessions.map(s => ({
-                id: s.id, user_id: user.id, task_id: s.taskId, duration_min: s.durationMin,
-                completed_at: s.completedAt, "updatedAt": s.updatedAt, "deletedAt": s.deletedAt || null
+        // --- 5. PUSH цели ---
+        const allLocalGoals = await db.goals.toArray();
+        if (allLocalGoals.length > 0) {
+            await supabase.from('goals').upsert(allLocalGoals.map(g => ({
+                id: g.id, user_id: user.id, title: g.title, year: g.year,
+                direction: g.direction, isDone: g.isDone,
+                updatedAt: g.updatedAt, deletedAt: g.deletedAt || null
             })));
         }
 
-        // --- 5. СИНХРОНИЗАЦИЯ СЕРИЙ (РУТИНЫ) ---
-        const allSeries = await db.recurringSeries.toArray();
-        if (allSeries.length > 0) {
-            await supabase.from('recurring_series').upsert(allSeries.map(s => ({
-                id: s.id, user_id: user.id, title: s.title, rule: s.rule,
-                start_date: s.startDate, end_date: s.endDate || null, priority: s.priority,
-                "updatedAt": s.updatedAt, "deletedAt": s.deletedAt || null
+        // --- 6. PULL цели ---
+        const { data: remoteGoals } = await supabase.from('goals').select('*').eq('user_id', user.id);
+        if (remoteGoals) {
+            await db.transaction('rw', db.goals, async () => {
+                for (const rg of remoteGoals) {
+                    const localGoal = await db.goals.get(rg.id);
+                    if (!localGoal || rg.updatedAt > localGoal.updatedAt) {
+                        await db.goals.put({
+                            id: rg.id, title: rg.title, year: rg.year,
+                            direction: rg.direction, isDone: rg.isDone,
+                            updatedAt: rg.updatedAt, deletedAt: rg.deletedAt || undefined
+                        });
+                    }
+                }
+            });
+        }
+
+        // --- 7. PUSH месячные планы ---
+        const allLocalMonthPlans = await db.monthPlans.toArray();
+        if (allLocalMonthPlans.length > 0) {
+            await supabase.from('month_plans').upsert(allLocalMonthPlans.map(mp => ({
+                id: mp.id, user_id: user.id, title: mp.title, month: mp.month,
+                goalId: mp.goalId || null, isDone: mp.isDone,
+                updatedAt: mp.updatedAt, deletedAt: mp.deletedAt || null
             })));
         }
 
-        console.log('Полная синхронизация завершена успешно!');
+        // --- 8. PULL месячные планы ---
+        const { data: remoteMonthPlans } = await supabase.from('month_plans').select('*').eq('user_id', user.id);
+        if (remoteMonthPlans) {
+            await db.transaction('rw', db.monthPlans, async () => {
+                for (const rmp of remoteMonthPlans) {
+                    const localMP = await db.monthPlans.get(rmp.id);
+                    if (!localMP || rmp.updatedAt > localMP.updatedAt) {
+                        await db.monthPlans.put({
+                            id: rmp.id, title: rmp.title, month: rmp.month,
+                            goalId: rmp.goalId || undefined, isDone: rmp.isDone,
+                            updatedAt: rmp.updatedAt, deletedAt: rmp.deletedAt || undefined
+                        });
+                    }
+                }
+            });
+        }
+
+        // --- 9. PUSH повторяющиеся серии ---
+        const allLocalSeries = await db.recurringSeries.toArray();
+        if (allLocalSeries.length > 0) {
+            await supabase.from('recurring_series').upsert(allLocalSeries.map(rs => ({
+                id: rs.id, user_id: user.id, title: rs.title, rule: rs.rule,
+                startDate: rs.startDate, endDate: rs.endDate || null,
+                priority: rs.priority,
+                updatedAt: rs.updatedAt, deletedAt: rs.deletedAt || null
+            })));
+        }
+
+        // --- 10. PULL повторяющиеся серии ---
+        const { data: remoteSeries } = await supabase.from('recurring_series').select('*').eq('user_id', user.id);
+        if (remoteSeries) {
+            await db.transaction('rw', db.recurringSeries, async () => {
+                for (const rs of remoteSeries) {
+                    const localRS = await db.recurringSeries.get(rs.id);
+                    if (!localRS || rs.updatedAt > localRS.updatedAt) {
+                        await db.recurringSeries.put({
+                            id: rs.id, title: rs.title, rule: rs.rule,
+                            startDate: rs.startDate, endDate: rs.endDate || undefined,
+                            priority: rs.priority,
+                            updatedAt: rs.updatedAt, deletedAt: rs.deletedAt || undefined
+                        });
+                    }
+                }
+            });
+        }
+
+        // --- 11. PUSH сессии помодоро ---
+        const allLocalSessions = await db.sessions.toArray();
+        if (allLocalSessions.length > 0) {
+            await supabase.from('pomodoro_sessions').upsert(allLocalSessions.map(s => ({
+                id: s.id, user_id: user.id, task_id: s.taskId || null,
+                duration_min: s.durationMin, completed_at: s.completedAt,
+                updated_at: s.updatedAt, deleted_at: s.deletedAt || null
+            })));
+        }
+
+        // --- 12. PULL сессии помодоро ---
+        const { data: remoteSessions } = await supabase.from('pomodoro_sessions').select('*').eq('user_id', user.id);
+        if (remoteSessions) {
+            await db.transaction('rw', db.sessions, async () => {
+                for (const rs of remoteSessions) {
+                    const localSession = await db.sessions.get(rs.id);
+                    if (!localSession || rs.updated_at > localSession.updatedAt) {
+                        await db.sessions.put({
+                            id: rs.id, taskId: rs.task_id || undefined,
+                            durationMin: rs.duration_min, completedAt: rs.completed_at,
+                            updatedAt: rs.updated_at, deletedAt: rs.deleted_at || undefined
+                        });
+                    }
+                }
+            });
+        }
+
+        console.log('Синхронизация завершена успешно!');
     } catch (error) {
         console.error('Ошибка синхронизации:', error);
     }
