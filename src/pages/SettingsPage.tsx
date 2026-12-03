@@ -4,7 +4,7 @@ import { useTimerStore } from '../stores/timerStore';
 import { supabase } from '../sync/supabaseClient';
 
 // Вставьте сюда ваш публичный ключ VAPID
-const VAPID_PUBLIC_KEY = 'B...ваш_публичный_ключ...';
+const VAPID_PUBLIC_KEY = 'BEa--JYG3eu0aOicDVfsetXE_xrH_8JmP93yqVtr1hmkiT35sFLJ-2xWP3t7gmYnNkGmcDicpoaxL0ihUFoJyr8';
 
 export default function SettingsPage() {
     const { workDuration, breakDuration, setDurations } = useTimerStore();
