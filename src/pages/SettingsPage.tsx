@@ -115,15 +115,39 @@ export default function SettingsPage() {
         }
     };
 
-    // Очистка данных
+    // ⚠️ УДАЛЕНИЕ АККАУНТА (новая функция)
     const clearAllData = async () => {
-        if (confirm("Вы уверены? Это удалит ВСЕ задачи, цели и историю без возможности восстановления!")) {
-            await db.tasks.clear();
-            await db.goals.clear();
-            await db.sessions.clear();
-            await db.recurringSeries.clear();
-            alert("Все данные удалены.");
-            window.location.reload();
+        if (confirm("Вы уверены? Это удалит ВАШ АККАУНТ и все данные без возможности восстановления! Вы выйдете из системы.")) {
+            try {
+                const { data: { session } } = await supabase.auth.getSession();
+                if (!session) return;
+
+                // Вызываем Edge Function для удаления аккаунта
+                const { error } = await supabase.functions.invoke('delete-account', {
+                    headers: {
+                        Authorization: `Bearer ${session.access_token}`
+                    }
+                });
+
+                if (error) throw error;
+
+                // Очищаем локальную базу
+                await db.tasks.clear();
+                await db.goals.clear();
+                await db.sessions.clear();
+                await db.recurringSeries.clear();
+                await db.events.clear();
+                await db.monthPlans.clear();
+                await db.syncQueue.clear();
+
+                // Выходим из системы
+                await supabase.auth.signOut();
+                window.location.href = '/login';
+
+            } catch (error: any) {
+                console.error("Ошибка удаления аккаунта:", error);
+                alert(`Не удалось удалить аккаунт: ${error.message}`);
+            }
         }
     };
 
@@ -203,9 +227,9 @@ export default function SettingsPage() {
                 {/* Опасная зона */}
                 <div className="bg-red-50 p-6 rounded-2xl border border-red-200">
                     <h2 className="text-lg font-bold text-red-800 mb-2">Опасная зона</h2>
-                    <p className="text-sm text-red-600 mb-4">Удалить все данные приложения. Это действие нельзя отменить.</p>
+                    <p className="text-sm text-red-600 mb-4">Удалить ваш аккаунт и все данные без возможности восстановления.</p>
                     <button onClick={clearAllData} className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium">
-                        🗑 Удалить все данные
+                        🗑 Удалить аккаунт
                     </button>
                 </div>
             </div>
