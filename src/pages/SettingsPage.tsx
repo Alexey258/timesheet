@@ -138,7 +138,6 @@ export default function SettingsPage() {
                 await db.recurringSeries.clear();
                 await db.events.clear();
                 await db.monthPlans.clear();
-                await db.syncQueue.clear();
 
                 // Выходим из системы
                 await supabase.auth.signOut();
