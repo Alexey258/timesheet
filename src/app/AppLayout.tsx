@@ -3,7 +3,6 @@ import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useTimerStore } from '../stores/timerStore';
 import FloatingTimer from '../components/FloatingTimer';
 import PomodoroModal from '../components/PomodoroModal';
-import PushSubscriber from '../components/PushSubscriber'; // <--- ДОБАВИЛИ ИМПОРТ
 import { supabase } from '../sync/supabaseClient';
 import { db } from '../db/schema';
 
@@ -115,7 +114,6 @@ export default function AppLayout() {
             </main>
 
             <FloatingTimer />
-            <PushSubscriber />
             <PomodoroModal />
         </div>
     );

@@ -1,136 +1,226 @@
-import { supabase } from '../sync/supabaseClient';
+import { useState, useRef, useEffect } from 'react';
 import { db } from '../db/schema';
+import { useTimerStore } from '../stores/timerStore';
+import { supabase } from '../sync/supabaseClient';
+
+// Вставьте сюда ваш публичный ключ VAPID
+const VAPID_PUBLIC_KEY = 'B...ваш_публичный_ключ...';
 
 export default function SettingsPage() {
+    const { workDuration, breakDuration, setDurations } = useTimerStore();
+    const [tempWork, setTempWork] = useState(workDuration);
+    const [tempBreak, setTempBreak] = useState(breakDuration);
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
-    // 1. Функция экспорта (скачать файл с данными)
+    // Состояния для уведомлений
+    const [isSubscribed, setIsSubscribed] = useState(false);
+    const [isSubscribing, setIsSubscribing] = useState(false);
+
+    useEffect(() => {
+        // Проверяем, подписан ли пользователь
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.ready.then(async (registration) => {
+                const sub = await registration.pushManager.getSubscription();
+                setIsSubscribed(!!sub);
+            });
+        }
+    }, []);
+
+    const subscribeToPush = async () => {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+            alert('Ваш браузер не поддерживает Push-уведомления');
+            return;
+        }
+
+        setIsSubscribing(true);
+        try {
+            const registration = await navigator.serviceWorker.ready;
+
+            const subscription = await registration.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+            });
+
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
+
+            const subJson = subscription.toJSON();
+
+            await supabase.from('push_subscriptions').upsert({
+                user_id: user.id,
+                endpoint: subJson.endpoint,
+                p256dh: subJson.keys!.p256dh,
+                auth: subJson.keys!.auth
+            }, { onConflict: 'endpoint' });
+
+            setIsSubscribed(true);
+            alert('Уведомления успешно включены!');
+        } catch (e: any) {
+            console.error('Ошибка подписки:', e);
+            alert(`Не удалось подписаться: ${e.message}`);
+        } finally {
+            setIsSubscribing(false);
+        }
+    };
+
+    // Экспорт данных
     const exportData = async () => {
         try {
             const tasks = await db.tasks.toArray();
             const goals = await db.goals.toArray();
-            const monthPlans = await db.monthPlans.toArray();
+            const sessions = await db.sessions.toArray();
             const series = await db.recurringSeries.toArray();
 
-            const backup = { tasks, goals, monthPlans, series };
-            const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+            const data = { tasks, goals, sessions, series };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
-
             const a = document.createElement('a');
             a.href = url;
-            a.download = `timesheet_backup_${new Date().toISOString().split('T')[0]}.json`;
+            a.download = `timesheet-backup-${new Date().toISOString().split('T')[0]}.json`;
             a.click();
             URL.revokeObjectURL(url);
         } catch (error) {
-            alert('Ошибка при экспорте данных');
+            alert("Ошибка при экспорте данных");
             console.error(error);
         }
     };
 
-    // 2. Функция импорта (загрузить файл с данными)
+    // Импорт данных
     const importData = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
 
-        if (!confirm('Внимание! Это перезапишет все текущие данные. Продолжить?')) return;
+        try {
+            const text = await file.text();
+            const data = JSON.parse(text);
 
-        const reader = new FileReader();
-        reader.onload = async (event) => {
-            try {
-                const content = event.target?.result as string;
-                const backup = JSON.parse(content);
+            if (confirm("Внимание! Импорт перезапишет текущие данные. Продолжить?")) {
+                await db.transaction('rw', db.tasks, db.goals, db.sessions, db.recurringSeries, async () => {
+                    await db.tasks.clear();
+                    await db.goals.clear();
+                    await db.sessions.clear();
+                    await db.recurringSeries.clear();
 
-                // Очищаем текущую базу
-                await db.tasks.clear();
-                await db.goals.clear();
-                await db.monthPlans.clear();
-                await db.recurringSeries.clear();
-
-                // Загружаем новые данные
-                if (backup.tasks) await db.tasks.bulkAdd(backup.tasks);
-                if (backup.goals) await db.goals.bulkAdd(backup.goals);
-                if (backup.monthPlans) await db.monthPlans.bulkAdd(backup.monthPlans);
-                if (backup.series) await db.recurringSeries.bulkAdd(backup.series);
-
-                alert('Данные успешно загружены!');
+                    if (data.tasks) await db.tasks.bulkAdd(data.tasks);
+                    if (data.goals) await db.goals.bulkAdd(data.goals);
+                    if (data.sessions) await db.sessions.bulkAdd(data.sessions);
+                    if (data.series) await db.recurringSeries.bulkAdd(data.series);
+                });
+                alert("Данные успешно импортированы! Перезагрузите страницу.");
                 window.location.reload();
-            } catch (error) {
-                alert('Ошибка при чтении файла. Возможно, он поврежден.');
-                console.error(error);
             }
-        };
-        reader.readAsText(file);
+        } catch (error) {
+            alert("Ошибка при импорте: неверный формат файла.");
+            console.error(error);
+        }
     };
 
-    // 3. Очистка всех данных
+    // Очистка данных
     const clearAllData = async () => {
-        if (!confirm('Вы уверены? Это удалит ВСЕ задачи, цели и планы без возможности восстановления.')) return;
-
-        await db.tasks.clear();
-        await db.goals.clear();
-        await db.monthPlans.clear();
-        await db.recurringSeries.clear();
-
-        alert('Все данные удалены.');
-        window.location.reload();
+        if (confirm("Вы уверены? Это удалит ВСЕ задачи, цели и историю без возможности восстановления!")) {
+            await db.tasks.clear();
+            await db.goals.clear();
+            await db.sessions.clear();
+            await db.recurringSeries.clear();
+            alert("Все данные удалены.");
+            window.location.reload();
+        }
     };
 
-    const handleLogout = async () => {
-        await supabase.auth.signOut();
-        window.location.href = '/'; // Перезагружаем страницу, чтобы вернуться на экран входа
+    const saveTimerSettings = () => {
+        setDurations(tempWork, tempBreak);
+        alert("Настройки таймера сохранены!");
     };
+
     return (
-        <div className="max-w-2xl">
-            <h1 className="text-2xl font-semibold mb-8">Настройки</h1>
+        <div className="max-w-3xl mx-auto pb-20">
+            <h1 className="text-3xl font-bold text-slate-900 mb-8">Настройки</h1>
 
-            <div className="space-y-8">
-                {/* Блок бэкапа */}
-                <section className="bg-white p-6 rounded-xl border border-slate-200">
-                    <h2 className="text-lg font-medium mb-2">Резервная копия (Бэкап)</h2>
-                    <p className="text-sm text-slate-500 mb-4">
-                        Скачайте файл с вашими данными, чтобы не потерять их при очистке браузера или перенести на другое устройство.
-                    </p>
-
-                    <div className="flex gap-4">
+            <div className="space-y-6">
+                {/* Уведомления */}
+                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                    <h2 className="text-lg font-bold text-slate-800 mb-2">Push-уведомления</h2>
+                    <p className="text-sm text-slate-500 mb-4">Получайте напоминания о событиях, даже когда приложение закрыто.</p>
+                    {isSubscribed ? (
+                        <div className="inline-flex items-center gap-2 px-4 py-2 bg-green-50 text-green-700 rounded-lg font-medium">
+                            <span>✅</span> Уведомления включены
+                        </div>
+                    ) : (
                         <button
-                            onClick={exportData}
-                            className="px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 font-medium"
+                            onClick={subscribeToPush}
+                            disabled={isSubscribing}
+                            className="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 disabled:bg-indigo-400 transition-colors flex items-center gap-2"
                         >
-                            Экспорт (Скачать)
+                            <span>🔔</span> {isSubscribing ? 'Подключение...' : 'Включить уведомления'}
+                        </button>
+                    )}
+                </div>
+
+                {/* Таймер */}
+                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                    <h2 className="text-lg font-bold text-slate-800 mb-4">Настройки Помодоро</h2>
+                    <div className="flex gap-4 items-end">
+                        <div>
+                            <label className="text-sm text-slate-500 block mb-1">Работа (мин)</label>
+                            <input
+                                type="number"
+                                value={tempWork}
+                                onChange={(e) => setTempWork(Number(e.target.value))}
+                                className="w-24 px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+                            />
+                        </div>
+                        <div>
+                            <label className="text-sm text-slate-500 block mb-1">Отдых (мин)</label>
+                            <input
+                                type="number"
+                                value={tempBreak}
+                                onChange={(e) => setTempBreak(Number(e.target.value))}
+                                className="w-24 px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+                            />
+                        </div>
+                        <button onClick={saveTimerSettings} className="px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800">
+                            Сохранить
+                        </button>
+                    </div>
+                </div>
+
+                {/* Бэкап и восстановление */}
+                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                    <h2 className="text-lg font-bold text-slate-800 mb-4">Данные</h2>
+                    <p className="text-sm text-slate-500 mb-4">Скачайте копию всех ваших задач и целей или восстановите их из файла.</p>
+                    <div className="flex gap-4">
+                        <button onClick={exportData} className="px-4 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg hover:bg-indigo-100 font-medium">
+                            📥 Экспорт в JSON
                         </button>
 
-                        <label className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium cursor-pointer">
-                            Импорт (Загрузить)
-                            <input type="file" accept=".json" onChange={importData} className="hidden" />
-                        </label>
+                        <button onClick={() => fileInputRef.current?.click()} className="px-4 py-2 bg-slate-100 text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-200 font-medium">
+                            📤 Импорт из JSON
+                        </button>
+                        <input type="file" accept=".json" ref={fileInputRef} onChange={importData} className="hidden" />
                     </div>
-                </section>
-                {/* Блок аккаунта */}
-                <section className="bg-white p-6 rounded-xl border border-slate-200">
-                    <h2 className="text-lg font-medium mb-2">Аккаунт</h2>
-                    <p className="text-sm text-slate-500 mb-4">
-                        Вы вошли в систему. Синхронизация включена.
-                    </p>
-                    <button
-                        onClick={handleLogout}
-                        className="px-4 py-2 bg-slate-200 text-slate-800 rounded-lg hover:bg-slate-300 font-medium"
-                    >
-                        Выйти из аккаунта
-                    </button>
-                </section>
+                </div>
+
                 {/* Опасная зона */}
-                <section className="bg-red-50 p-6 rounded-xl border border-red-200">
-                    <h2 className="text-lg font-medium text-red-900 mb-2">Опасная зона</h2>
-                    <p className="text-sm text-red-700 mb-4">
-                        Полное удаление всех данных из браузера. Действие необратимо.
-                    </p>
-                    <button
-                        onClick={clearAllData}
-                        className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium"
-                    >
-                        Очистить всю базу данных
+                <div className="bg-red-50 p-6 rounded-2xl border border-red-200">
+                    <h2 className="text-lg font-bold text-red-800 mb-2">Опасная зона</h2>
+                    <p className="text-sm text-red-600 mb-4">Удалить все данные приложения. Это действие нельзя отменить.</p>
+                    <button onClick={clearAllData} className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium">
+                        🗑 Удалить все данные
                     </button>
-                </section>
+                </div>
             </div>
         </div>
     );
+}
+
+// Вспомогательная функция для конвертации ключа
+function urlBase64ToUint8Array(base64String: string) {
+    const padding = '='.repeat((4 - base64String.length % 4) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; ++i) {
+        outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
 }
