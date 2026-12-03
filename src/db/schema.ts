@@ -94,16 +94,16 @@ class TimeSheetDB extends Dexie {
             syncQueue: '++id, tableName, recordId',
             events: 'id, date, deletedAt',
         });
-        // Версия 8: чтобы убрать варнинг
-        this.version(8).stores({
-            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt',
-            goals: 'id, year, direction, deletedAt',
-            monthPlans: 'id, month, goalId, deletedAt',
-            recurringSeries: 'id, startDate, deletedAt',
-            sessions: 'id, taskId, completedAt, deletedAt',
-            syncQueue: '++id, tableName, recordId',
-            events: 'id, date, deletedAt',
-        });
+       // Версия 8: чтобы убрать варнинг
+this.version(8).stores({
+    tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
+    goals: 'id, year, direction, deletedAt',
+    monthPlans: 'id, month, goalId, deletedAt',
+    recurringSeries: 'id, startDate, deletedAt',
+    sessions: 'id, taskId, completedAt, deletedAt',
+    syncQueue: '++id, tableName, recordId',
+    events: 'id, date, deletedAt',
+});
     }
 }
 
