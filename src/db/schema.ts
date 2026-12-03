@@ -38,6 +38,7 @@ export interface Task extends BaseEntity {
     isFocus: boolean;
     pomodoroDone: number;
     pomodoroPlan: number;
+    totalTimeMin?: number;
     monthPlanId?: string;
     seriesId?: string;
     isOccurrenceCancelled?: boolean;

@@ -122,7 +122,7 @@ export default function TodayPage() {
                     />
                     <div className="flex items-center gap-2">
                         <div className={`w-1.5 h-6 rounded-full flex-shrink-0 ${task.priority === 'high' ? 'bg-red-500' :
-                                task.priority === 'med' ? 'bg-amber-500' : 'bg-green-500'
+                            task.priority === 'med' ? 'bg-amber-500' : 'bg-green-500'
                             }`} />
                         <span className={`text-base sm:text-lg font-medium ${task.isDone ? 'line-through text-slate-400' : 'text-slate-800'}`}>
                             {task.title}
@@ -139,15 +139,22 @@ export default function TodayPage() {
                         >
                             🎯
                         </button>
-                        <div className="flex items-center gap-1 bg-slate-100 px-2 py-1 rounded-md text-sm text-slate-600 font-medium">
-                            <span>🍅</span> {task.pomodoroDone || 0} / {task.pomodoroPlan || 1}
+                        <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1 bg-slate-100 px-2 py-1 rounded-md text-sm text-slate-600 font-medium" title="Помидоры">
+                                <span>🍅</span> {task.pomodoroDone || 0} / {task.pomodoroPlan || 1}
+                            </div>
+                            {task.totalTimeMin ? (
+                                <div className="flex items-center gap-1 bg-indigo-50 px-2 py-1 rounded-md text-sm text-indigo-600 font-medium" title="Потрачено времени">
+                                    <span>⏱</span> {task.totalTimeMin} мин
+                                </div>
+                            ) : null}
                         </div>
                     </div>
                     <button
                         onClick={() => startPomodoro(task)}
                         className={`px-3 py-1.5 text-sm rounded-lg font-medium transition-colors ${activeTaskId === task.id && isRunning
-                                ? 'bg-red-500 text-white shadow-inner'
-                                : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                            ? 'bg-red-500 text-white shadow-inner'
+                            : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
                             }`}
                     >
                         {activeTaskId === task.id && isRunning ? 'Стоп' : '▶ В работу'}

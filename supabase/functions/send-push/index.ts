@@ -132,11 +132,12 @@ Deno.serve(async (req) => {
             JSON.stringify({ sent, failed, tasks: tasks?.length, events: events?.length }),
             { headers: { 'Content-Type': 'application/json' } }
         );
-    } catch (error) {
-        console.error('Error:', error);
-        return new Response(
-            JSON.stringify({ error: String(error) }),
-            { status: 500, headers: { 'Content-Type': 'application/json' } }
-        );
-    }
+} catch (error: any) {
+    console.error('Error:', error);
+    const errorMessage = error?.message || error?.toString() || JSON.stringify(error);
+    return new Response(
+        JSON.stringify({ error: errorMessage }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } }
+    );
+}
 });

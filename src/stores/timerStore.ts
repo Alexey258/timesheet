@@ -3,24 +3,30 @@ import { db } from '../db/schema';
 import { updateTask } from '../db/dbHelpers';
 import { syncData } from '../sync/syncEngine';
 
-// Функция для генерации звука "динь" (Web Audio API)
+// Более настойчивый звук (3 сигнала)
 const playBell = () => {
     try {
         const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
         const ctx = new AudioContext();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
+        
+        const playTone = (delay: number) => {
+            setTimeout(() => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, ctx.currentTime);
+                gain.gain.setValueAtTime(0.5, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 1.5);
+                osc.start();
+                osc.stop(ctx.currentTime + 1.5);
+            }, delay);
+        };
 
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, ctx.currentTime); // Нота Ля
-        gain.gain.setValueAtTime(0.5, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 1.5); // Плавное затухание
-
-        osc.start();
-        osc.stop(ctx.currentTime + 1.5);
+        playTone(0);    
+        playTone(1000); 
+        playTone(2000); 
     } catch (e) {
         console.error("Аудио не поддерживается", e);
     }
@@ -31,12 +37,12 @@ interface TimerState {
     isRunning: boolean;
     mode: 'work' | 'break';
     activeTaskId?: string;
+    startedAt: number | null;
 
     workDuration: number;
     breakDuration: number;
     setDurations: (work: number, breakMins: number) => void;
 
-    // НОВОЕ: Состояние для модального окна
     showCompletionModal: boolean;
     setShowCompletionModal: (show: boolean) => void;
 
@@ -54,8 +60,41 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     activeTaskId: undefined,
     workDuration: 25,
     breakDuration: 5,
+    startedAt: null,
 
-    // Инициализация состояния модалки
+    // ЕДИНСТВЕННЫЙ toggleTimer (с логикой старта/паузы)
+    toggleTimer: () => set((state) => {
+        if (!state.isRunning) {
+            return { isRunning: true, startedAt: Date.now() };
+        } else {
+            const elapsedMs = state.startedAt ? Date.now() - state.startedAt : 0;
+            const elapsedMin = Math.round(elapsedMs / 60000);
+            
+            if (elapsedMin > 0 && state.mode === 'work' && state.activeTaskId) {
+                (async () => {
+                    const task = await db.tasks.get(state.activeTaskId!);
+                    if (task) {
+                        await updateTask(state.activeTaskId!, {
+                            totalTimeMin: (task.totalTimeMin || 0) + elapsedMin
+                        });
+                        
+                        await db.sessions.add({
+                            id: crypto.randomUUID(),
+                            taskId: state.activeTaskId,
+                            durationMin: elapsedMin,
+                            completedAt: new Date().toISOString(),
+                            updatedAt: Date.now()
+                        });
+                        
+                        syncData().catch(console.error);
+                    }
+                })();
+            }
+
+            return { isRunning: false, startedAt: null };
+        }
+    }),
+
     showCompletionModal: false,
     setShowCompletionModal: (show) => set({ showCompletionModal: show }),
 
@@ -67,23 +106,23 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         return { workDuration: work, breakDuration: breakMins, timeLeft: newTimeLeft };
     }),
 
-    toggleTimer: () => set((state) => ({ isRunning: !state.isRunning })),
-
     resetTimer: () => set((state) => ({
         isRunning: false,
+        startedAt: null,
         timeLeft: state.mode === 'work' ? state.workDuration * 60 : state.breakDuration * 60
     })),
 
     setMode: (mode) => set((state) => ({
         mode,
         timeLeft: mode === 'work' ? state.workDuration * 60 : state.breakDuration * 60,
-        isRunning: false
+        isRunning: false,
+        startedAt: null
     })),
 
     setActiveTaskId: (id) => set({ activeTaskId: id }),
 
     tick: async () => {
-        const { timeLeft, isRunning, mode, activeTaskId, setMode, workDuration, setShowCompletionModal } = get();
+        const { timeLeft, isRunning, mode, activeTaskId, setMode, workDuration, setShowCompletionModal, startedAt } = get();
 
         if (!isRunning || timeLeft <= 0) return;
 
@@ -91,15 +130,18 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         set({ timeLeft: nextTime });
 
         if (nextTime === 0) {
-            set({ isRunning: false });
-            playBell(); // Включаем звук
+            set({ isRunning: false, startedAt: null });
+            playBell();
 
             if (mode === 'work' && activeTaskId) {
                 const now = Date.now();
+                const elapsedMs = startedAt ? now - startedAt : workDuration * 60000;
+                const elapsedMin = Math.round(elapsedMs / 60000);
+
                 await db.sessions.add({
                     id: crypto.randomUUID(),
                     taskId: activeTaskId,
-                    durationMin: workDuration,
+                    durationMin: elapsedMin,
                     completedAt: new Date().toISOString(),
                     updatedAt: now
                 });
@@ -107,13 +149,12 @@ export const useTimerStore = create<TimerState>((set, get) => ({
                 const task = await db.tasks.get(activeTaskId);
                 if (task) {
                     await updateTask(activeTaskId, {
-                        pomodoroDone: (task.pomodoroDone || 0) + 1
+                        pomodoroDone: (task.pomodoroDone || 0) + 1,
+                        totalTimeMin: (task.totalTimeMin || 0) + elapsedMin
                     });
                 }
 
                 syncData().catch(console.error);
-
-                // Показываем модалку и переключаем на перерыв
                 setShowCompletionModal(true);
                 setMode('break');
             } else if (mode === 'break') {

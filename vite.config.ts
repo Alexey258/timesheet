@@ -37,6 +37,12 @@ export default defineConfig({
             purpose: 'any maskable'
           }
         ]
+      },
+      // 👇 ДОБАВЬТЕ ЭТО:
+      devOptions: {
+        enabled: true,
+        type: 'module',
+        navigateFallback: '/',
       }
     })
   ],
