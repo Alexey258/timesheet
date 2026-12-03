@@ -7,27 +7,19 @@ export async function syncData() {
     if (error?.status === 403) throw new Error('403 Forbidden');
     if (!user) return;
 
-    try {
+    try {       
         // --- 1. PUSH задачи ---
-        const queue = await db.syncQueue.toArray();
-        if (queue.length > 0) {
-            const tasksToSync = queue.filter(q => q.tableName === 'tasks');
-            if (tasksToSync.length > 0) {
-                const taskIds = tasksToSync.map(q => q.recordId);
-                const localTasks = await db.tasks.where('id').anyOf(taskIds).toArray();
-
-                await supabase.from('tasks').upsert(localTasks.map(t => ({
-                    id: t.id, user_id: user.id, title: t.title, date: t.date, isDone: t.isDone,
-                    priority: t.priority, importance: t.importance, isFocus: t.isFocus,
-                    pomodoroDone: t.pomodoroDone, pomodoroPlan: t.pomodoroPlan,
-                    monthPlanId: t.monthPlanId, seriesId: t.seriesId,
-                    isOccurrenceCancelled: t.isOccurrenceCancelled || false,
-                    imageUrl: t.imageUrl || null, updatedAt: t.updatedAt, deletedAt: t.deletedAt || null
-                })));
-            }
-            await db.syncQueue.clear();
-        }
-
+const allLocalTasks = await db.tasks.toArray();
+if (allLocalTasks.length > 0) {
+    await supabase.from('tasks').upsert(allLocalTasks.map(t => ({
+        id: t.id, user_id: user.id, title: t.title, date: t.date, isDone: t.isDone,
+        priority: t.priority, importance: t.importance, isFocus: t.isFocus,
+        pomodoroDone: t.pomodoroDone, pomodoroPlan: t.pomodoroPlan,
+        monthPlanId: t.monthPlanId, seriesId: t.seriesId,
+        isOccurrenceCancelled: t.isOccurrenceCancelled || false,
+        imageUrl: t.imageUrl || null, updatedAt: t.updatedAt, deletedAt: t.deletedAt || null
+    })));
+}
         // --- 2. PULL задачи ---
         const { data: remoteTasks } = await supabase.from('tasks').select('*').eq('user_id', user.id);
         if (remoteTasks) {

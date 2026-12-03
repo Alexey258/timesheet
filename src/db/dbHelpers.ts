@@ -20,45 +20,21 @@ export const createTask = async (taskData: Omit<Task, 'id' | 'updatedAt' | 'dele
         updatedAt: now,
     };
 
-    await db.transaction('rw', db.tasks, db.syncQueue, async () => {
-        await db.tasks.add(newTask);
-        await db.syncQueue.add({
-            tableName: 'tasks',
-            recordId: newTask.id,
-            action: 'upsert',
-            timestamp: now
-        });
-    });
+    await db.tasks.add(newTask);
 
     return newTask;
-}; // <--- ЗДЕСЬ ЗАКРЫВАЕТСЯ ФУНКЦИЯ createTask
+};
 
 // 2. Обновление задачи
 export const updateTask = async (id: string, changes: Partial<Task>) => {
     const now = Date.now();
 
-    await db.transaction('rw', db.tasks, db.syncQueue, async () => {
-        await db.tasks.update(id, { ...changes, updatedAt: now });
-        await db.syncQueue.add({
-            tableName: 'tasks',
-            recordId: id,
-            action: 'upsert',
-            timestamp: now
-        });
-    });
-}; // <--- ЗДЕСЬ ЗАКРЫВАЕТСЯ ФУНКЦИЯ updateTask
+    await db.tasks.update(id, { ...changes, updatedAt: now });
+};
 
 // 3. Удаление задачи (soft-delete)
 export const softDeleteTask = async (id: string) => {
     const now = Date.now();
 
-    await db.transaction('rw', db.tasks, db.syncQueue, async () => {
-        await db.tasks.update(id, { deletedAt: now, updatedAt: now });
-        await db.syncQueue.add({
-            tableName: 'tasks',
-            recordId: id,
-            action: 'delete',
-            timestamp: now
-        });
-    });
+    await db.tasks.update(id, { deletedAt: now, updatedAt: now });
 };

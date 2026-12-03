@@ -51,14 +51,6 @@ export interface PomodoroSession extends BaseEntity {
     completedAt: string;
 }
 
-export interface SyncQueueItem {
-    id?: number;
-    tableName: 'tasks' | 'goals' | 'monthPlans' | 'recurringSeries' | 'sessions' | 'events';
-    recordId: string;
-    action: 'upsert' | 'delete';
-    timestamp: number;
-}
-
 export interface Event extends BaseEntity {
     title: string;
     date: string;
@@ -72,7 +64,6 @@ class TimeSheetDB extends Dexie {
     monthPlans!: Table<MonthPlan, string>;
     recurringSeries!: Table<RecurringSeries, string>;
     sessions!: Table<PomodoroSession, string>;
-    syncQueue!: Table<SyncQueueItem, number>;
     events!: Table<Event, string>;
 
     constructor() {
@@ -94,16 +85,24 @@ class TimeSheetDB extends Dexie {
             syncQueue: '++id, tableName, recordId',
             events: 'id, date, deletedAt',
         });
-       // Версия 8: чтобы убрать варнинг
-this.version(8).stores({
-    tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
-    goals: 'id, year, direction, deletedAt',
-    monthPlans: 'id, month, goalId, deletedAt',
-    recurringSeries: 'id, startDate, deletedAt',
-    sessions: 'id, taskId, completedAt, deletedAt',
-    syncQueue: '++id, tableName, recordId',
-    events: 'id, date, deletedAt',
-});
+        this.version(8).stores({
+            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
+            goals: 'id, year, direction, deletedAt',
+            monthPlans: 'id, month, goalId, deletedAt',
+            recurringSeries: 'id, startDate, deletedAt',
+            sessions: 'id, taskId, completedAt, deletedAt',
+            syncQueue: '++id, tableName, recordId',
+            events: 'id, date, deletedAt',
+        });
+        // Версия 9: удаляем syncQueue
+        this.version(9).stores({
+            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
+            goals: 'id, year, direction, deletedAt',
+            monthPlans: 'id, month, goalId, deletedAt',
+            recurringSeries: 'id, startDate, deletedAt',
+            sessions: 'id, taskId, completedAt, deletedAt',
+            events: 'id, date, deletedAt',
+        });
     }
 }
 

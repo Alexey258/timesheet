@@ -29,7 +29,6 @@ export default function AppLayout() {
         await db.tasks.clear();
         await db.goals.clear();
         await db.sessions.clear();
-        await db.syncQueue.clear();
         navigate('/login');
     };
 
