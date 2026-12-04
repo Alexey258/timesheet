@@ -95,7 +95,6 @@ class TimeSheetDB extends Dexie {
             syncQueue: '++id, tableName, recordId',
             events: 'id, date, deletedAt',
         });
-        // Версия 9: удаляем syncQueue
         this.version(9).stores({
             tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
             goals: 'id, year, direction, deletedAt',

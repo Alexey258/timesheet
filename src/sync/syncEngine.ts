@@ -1,6 +1,7 @@
 import { supabase } from './supabaseClient';
 import { db } from '../db/schema';
 
+
 export async function syncData() {
     const { data: { user }, error } = await supabase.auth.getUser();
 

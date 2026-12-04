@@ -1,10 +1,70 @@
 /// <reference lib="webworker" />
 import { precacheAndRoute } from 'workbox-precaching';
+import { registerRoute } from 'workbox-routing';
+import { CacheFirst, NetworkFirst, StaleWhileRevalidate } from 'workbox-strategies';
+import { ExpirationPlugin } from 'workbox-expiration';
 
 declare const self: ServiceWorkerGlobalScope;
 
-// Обязательная строка для кэширования ресурсов
+// Обязательная строка для кэширования ресурсов сборки
 precacheAndRoute(self.__WB_MANIFEST);
+
+// Кэширование статики (CSS, JS, шрифты) — StaleWhileRevalidate
+registerRoute(
+    ({ request }) =>
+        request.destination === 'style' ||
+        request.destination === 'script' ||
+        request.destination === 'font',
+    new StaleWhileRevalidate({
+        cacheName: 'static-assets',
+        plugins: [
+            new ExpirationPlugin({
+                maxEntries: 60,
+                maxAgeSeconds: 30 * 24 * 60 * 60, // 30 дней
+            }),
+        ],
+    })
+);
+
+// Кэширование изображений — CacheFirst
+registerRoute(
+    ({ request }) => request.destination === 'image',
+    new CacheFirst({
+        cacheName: 'images',
+        plugins: [
+            new ExpirationPlugin({
+                maxEntries: 60,
+                maxAgeSeconds: 30 * 24 * 60 * 60, // 30 дней
+            }),
+        ],
+    })
+);
+
+// Кэширование Supabase API (только GET запросы) — NetworkFirst
+registerRoute(
+    ({ url, request }) =>
+        url.origin.includes('supabase.co') &&
+        request.method === 'GET',
+    new NetworkFirst({
+        cacheName: 'supabase-api',
+        networkTimeoutSeconds: 3,
+        plugins: [
+            new ExpirationPlugin({
+                maxEntries: 100,
+                maxAgeSeconds: 24 * 60 * 60, // 24 часа
+            }),
+        ],
+    })
+);
+
+// Кэширование HTML страниц — NetworkFirst
+registerRoute(
+    ({ request }) => request.mode === 'navigate',
+    new NetworkFirst({
+        cacheName: 'pages',
+        networkTimeoutSeconds: 3,
+    })
+);
 
 // Обработка входящего Push
 self.addEventListener('push', (event: PushEvent) => {

@@ -4,8 +4,10 @@ import { useTimerStore } from '../stores/timerStore';
 import FloatingTimer from '../components/FloatingTimer';
 import PomodoroModal from '../components/PomodoroModal';
 import { supabase } from '../sync/supabaseClient';
+import { syncData } from '../sync/syncEngine';
 import { db } from '../db/schema';
-import ThemeToggle from '../components/ThemeToggle'; // <--- ИМПОРТ ПЕРЕКЛЮЧАТЕЛЯ
+import ThemeToggle from '../components/ThemeToggle';
+import OfflineIndicator from '../components/OfflineIndicator';
 
 export default function AppLayout() {
     const tick = useTimerStore(state => state.tick);
@@ -24,12 +26,35 @@ export default function AppLayout() {
         });
     }, []);
 
+    // Автосинхронизация при восстановлении интернета
+    useEffect(() => {
+        const handleOnline = () => {
+            console.log('🌐 Соединение восстановлено, синхронизируем...');
+            syncData();
+        };
+
+        window.addEventListener('online', handleOnline);
+        return () => window.removeEventListener('online', handleOnline);
+    }, []);
+
+    // Автосинхронизация при возврате в приложение
+    useEffect(() => {
+        const handleVisibility = () => {
+            if (document.visibilityState === 'visible' && navigator.onLine) {
+                console.log('👁️ Приложение стало видимым, синхронизируем...');
+                syncData();
+            }
+        };
+
+        document.addEventListener('visibilitychange', handleVisibility);
+        return () => document.removeEventListener('visibilitychange', handleVisibility);
+    }, []);
+
     const handleLogout = async () => {
         await supabase.auth.signOut();
         await db.tasks.clear();
         await db.goals.clear();
         await db.sessions.clear();
-        await db.syncQueue.clear();
         navigate('/login');
     };
 
@@ -46,9 +71,8 @@ export default function AppLayout() {
     ];
 
     return (
-        // ДОБАВИЛИ dark:bg-slate-950 и transition-colors
         <div className="flex h-screen bg-slate-50 dark:bg-slate-950 relative overflow-hidden transition-colors duration-300">
-
+            <OfflineIndicator />
             {/* Затемнение фона на мобилке при открытом меню */}
             {isMobileMenuOpen && (
                 <div
@@ -78,8 +102,8 @@ export default function AppLayout() {
                             end={item.index}
                             onClick={() => setIsMobileMenuOpen(false)}
                             className={({ isActive }) => `p-2 rounded-lg transition-colors ${isActive
-                                    ? 'bg-slate-900 text-white dark:bg-indigo-600'
-                                    : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                                ? 'bg-slate-900 text-white dark:bg-indigo-600'
+                                : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                                 }`}
                         >
                             {item.label}
