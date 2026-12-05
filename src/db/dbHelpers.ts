@@ -1,4 +1,4 @@
-import { db, type Task } from './schema';
+import { db, type Task, type Note } from './schema';
 
 // Генератор UUID для браузера
 const generateId = () => {
@@ -37,4 +37,32 @@ export const softDeleteTask = async (id: string) => {
     const now = Date.now();
 
     await db.tasks.update(id, { deletedAt: now, updatedAt: now });
+};
+
+// 4. Создание заметки
+export const createNote = async (noteData: Omit<Note, 'id' | 'updatedAt' | 'deletedAt'>) => {
+    const now = Date.now();
+    const newNote: Note = {
+        ...noteData,
+        id: generateId(),
+        updatedAt: now,
+    };
+
+    await db.notes.add(newNote);
+
+    return newNote;
+};
+
+// 5. Обновление заметки
+export const updateNote = async (id: string, changes: Partial<Note>) => {
+    const now = Date.now();
+
+    await db.notes.update(id, { ...changes, updatedAt: now });
+};
+
+// 6. Удаление заметки (soft-delete)
+export const softDeleteNote = async (id: string) => {
+    const now = Date.now();
+
+    await db.notes.update(id, { deletedAt: now, updatedAt: now });
 };

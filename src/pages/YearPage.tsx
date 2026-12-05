@@ -57,27 +57,27 @@ export default function YearPage() {
         return (
             <div key={parentGoal.id} className="w-full">
                 <div
-                    className={`flex items-start gap-3 p-3 rounded-xl border transition-colors mb-2 ${parentGoal.isDone ? 'bg-slate-50 border-transparent opacity-60' : 'bg-white border-slate-200 hover:border-indigo-200'
+                    className={`flex items-start gap-3 p-3 rounded-xl border transition-colors mb-2 ${parentGoal.isDone ? 'bg-slate-50 dark:bg-slate-800/50 border-transparent opacity-60' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-800'
                         }`}
                     style={{ marginLeft: `${level * 16}px` }}
                 >
                     <div
                         onClick={() => toggleGoal(parentGoal)}
-                        className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 cursor-pointer transition-colors ${parentGoal.isDone ? 'bg-indigo-500 border-indigo-500 text-white' : 'border-slate-300 hover:border-indigo-400'
+                        className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 cursor-pointer transition-colors ${parentGoal.isDone ? 'bg-indigo-500 border-indigo-500 text-white' : 'border-slate-300 dark:border-slate-600 hover:border-indigo-400'
                             }`}
                     >
                         {parentGoal.isDone && <span className="text-xs">✓</span>}
                     </div>
                     <div className="flex-1">
-                        <div className={`font-medium text-sm sm:text-base ${parentGoal.isDone ? 'line-through text-slate-500' : 'text-slate-800'}`}>
+                        <div className={`font-medium text-sm sm:text-base ${parentGoal.isDone ? 'line-through text-slate-500 dark:text-slate-400' : 'text-slate-800 dark:text-slate-100'}`}>
                             {parentGoal.title}
                         </div>
                         {children.length > 0 && (
                             <div className="mt-2 flex items-center gap-2">
-                                <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div className="flex-1 h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
                                     <div className="h-full bg-indigo-500 transition-all duration-300" style={{ width: `${progress}%` }}></div>
                                 </div>
-                                <span className="text-xs text-slate-400 font-medium">{progress}%</span>
+                                <span className="text-xs text-slate-400 dark:text-slate-500 font-medium">{progress}%</span>
                             </div>
                         )}
                     </div>
@@ -91,23 +91,23 @@ export default function YearPage() {
         <div className="max-w-5xl mx-auto">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
                 <div>
-                    <h1 className="text-2xl md:text-3xl font-bold text-slate-900">Цели на {currentYear} год</h1>
-                    <p className="text-sm md:text-base text-slate-500 mt-1">Разбивайте большие цели на маленькие шаги</p>
+                    <h1 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white transition-colors">Цели на {currentYear} год</h1>
+                    <p className="text-sm md:text-base text-slate-500 dark:text-slate-400 mt-1">Разбивайте большие цели на маленькие шаги</p>
                 </div>
-                <div className="sm:text-right bg-white sm:bg-transparent p-4 sm:p-0 rounded-xl sm:rounded-none border sm:border-0 border-slate-200">
-                    <div className="text-xs sm:text-sm font-medium text-slate-500 uppercase tracking-wider mb-1">Выполнено</div>
-                    <div className="text-xl sm:text-2xl font-bold text-indigo-600">
-                        {goals.filter(g => g.isDone).length} <span className="text-slate-300">/</span> {goals.length}
+                <div className="sm:text-right bg-white dark:bg-slate-800 sm:bg-transparent sm:dark:bg-transparent p-4 sm:p-0 rounded-xl sm:rounded-none border sm:border-0 border-slate-200 dark:border-slate-700 transition-colors">
+                    <div className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Выполнено</div>
+                    <div className="text-xl sm:text-2xl font-bold text-indigo-600 dark:text-indigo-400">
+                        {goals.filter(g => g.isDone).length} <span className="text-slate-300 dark:text-slate-600">/</span> {goals.length}
                     </div>
                 </div>
             </div>
 
-            <form onSubmit={addGoal} className="flex flex-col gap-3 mb-10 bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+            <form onSubmit={addGoal} className="flex flex-col gap-3 mb-10 bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
                 <div className="flex flex-col md:flex-row gap-3">
                     <select
                         value={selectedDirection}
                         onChange={(e) => setSelectedDirection(e.target.value)}
-                        className="px-4 py-3 border border-slate-300 rounded-xl bg-slate-50 font-medium focus:ring-2 focus:ring-indigo-500/50 outline-none text-sm sm:text-base"
+                        className="px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500/50 outline-none text-sm sm:text-base"
                     >
                         {DIRECTIONS.map(dir => (
                             <option key={dir} value={dir}>{dir}</option>
@@ -118,7 +118,7 @@ export default function YearPage() {
                         value={newGoalTitle}
                         onChange={(e) => setNewGoalTitle(e.target.value)}
                         placeholder="Название цели..."
-                        className="flex-1 px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 text-sm sm:text-lg"
+                        className="flex-1 px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 text-sm sm:text-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400"
                     />
                     <button type="submit" className="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 shadow-sm transition-colors text-sm sm:text-base">
                         Добавить
@@ -126,11 +126,11 @@ export default function YearPage() {
                 </div>
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 mt-1">
-                    <span className="text-xs sm:text-sm text-slate-500">Сделать подцелью для:</span>
+                    <span className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Сделать подцелью для:</span>
                     <select
                         value={parentId}
                         onChange={(e) => setParentId(e.target.value)}
-                        className="px-3 py-1.5 border border-slate-200 rounded-lg bg-white text-sm text-slate-700 outline-none w-full sm:w-auto"
+                        className="px-3 py-1.5 border border-slate-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-sm text-slate-700 dark:text-slate-300 outline-none w-full sm:w-auto"
                     >
                         <option value="">-- Нет (Главная цель) --</option>
                         {goals.map(g => (
@@ -141,8 +141,8 @@ export default function YearPage() {
             </form>
 
             {rootGoals.length === 0 ? (
-                <div className="text-center py-20 bg-white rounded-2xl border border-slate-200 border-dashed">
-                    <p className="text-slate-400 text-lg">Целей пока нет. Добавьте первую!</p>
+                <div className="text-center py-20 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 border-dashed transition-colors">
+                    <p className="text-slate-400 dark:text-slate-500 text-lg">Целей пока нет. Добавьте первую!</p>
                 </div>
             ) : (
                 <div className="space-y-8">
@@ -151,8 +151,8 @@ export default function YearPage() {
                         if (dirGoals.length === 0) return null;
 
                         return (
-                            <div key={direction} className="bg-slate-50/50 p-4 sm:p-6 rounded-2xl border border-slate-200/60">
-                                <h2 className="text-lg sm:text-xl font-bold text-slate-800 mb-4">{direction}</h2>
+                            <div key={direction} className="bg-slate-50/50 dark:bg-slate-900/50 p-4 sm:p-6 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 transition-colors">
+                                <h2 className="text-lg sm:text-xl font-bold text-slate-800 dark:text-white mb-4">{direction}</h2>
                                 <div className="space-y-1">
                                     {dirGoals.map(goal => renderGoalTree(goal))}
                                 </div>

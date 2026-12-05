@@ -16,6 +16,10 @@ export default function SettingsPage() {
     const [isSubscribed, setIsSubscribed] = useState(false);
     const [isSubscribing, setIsSubscribing] = useState(false);
 
+    // НОВОЕ: Состояния для смены пароля
+    const [newPassword, setNewPassword] = useState('');
+    const [isChangingPassword, setIsChangingPassword] = useState(false);
+
     useEffect(() => {
         // Проверяем, подписан ли пользователь
         if ('serviceWorker' in navigator) {
@@ -60,6 +64,25 @@ export default function SettingsPage() {
             alert(`Не удалось подписаться: ${e.message}`);
         } finally {
             setIsSubscribing(false);
+        }
+    };
+
+    // НОВОЕ: Функция смены пароля
+    const changePassword = async () => {
+        if (!newPassword || newPassword.length < 6) {
+            alert('Пароль должен быть не менее 6 символов');
+            return;
+        }
+        setIsChangingPassword(true);
+        try {
+            const { error } = await supabase.auth.updateUser({ password: newPassword });
+            if (error) throw error;
+            alert('Пароль успешно изменен!');
+            setNewPassword('');
+        } catch (error: any) {
+            alert(`Ошибка: ${error.message}`);
+        } finally {
+            setIsChangingPassword(false);
         }
     };
 
@@ -115,14 +138,13 @@ export default function SettingsPage() {
         }
     };
 
-    // ⚠️ УДАЛЕНИЕ АККАУНТА (новая функция)
+    // ⚠️ УДАЛЕНИЕ АККАУНТА
     const clearAllData = async () => {
         if (confirm("Вы уверены? Это удалит ВАШ АККАУНТ и все данные без возможности восстановления! Вы выйдете из системы.")) {
             try {
                 const { data: { session } } = await supabase.auth.getSession();
                 if (!session) return;
 
-                // Вызываем Edge Function для удаления аккаунта
                 const { error } = await supabase.functions.invoke('delete-account', {
                     headers: {
                         Authorization: `Bearer ${session.access_token}`
@@ -131,7 +153,6 @@ export default function SettingsPage() {
 
                 if (error) throw error;
 
-                // Очищаем локальную базу
                 await db.tasks.clear();
                 await db.goals.clear();
                 await db.sessions.clear();
@@ -139,7 +160,6 @@ export default function SettingsPage() {
                 await db.events.clear();
                 await db.monthPlans.clear();
 
-                // Выходим из системы
                 await supabase.auth.signOut();
                 window.location.href = '/login';
 
@@ -157,15 +177,15 @@ export default function SettingsPage() {
 
     return (
         <div className="max-w-3xl mx-auto pb-20">
-            <h1 className="text-3xl font-bold text-slate-900 mb-8">Настройки</h1>
+            <h1 className="text-3xl font-bold text-slate-900 dark:text-white mb-8">Настройки</h1>
 
             <div className="space-y-6">
                 {/* Уведомления */}
-                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-                    <h2 className="text-lg font-bold text-slate-800 mb-2">Push-уведомления</h2>
-                    <p className="text-sm text-slate-500 mb-4">Получайте напоминания о событиях, даже когда приложение закрыто.</p>
+                <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">
+                    <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-2">Push-уведомления</h2>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">Получайте напоминания о событиях, даже когда приложение закрыто.</p>
                     {isSubscribed ? (
-                        <div className="inline-flex items-center gap-2 px-4 py-2 bg-green-50 text-green-700 rounded-lg font-medium">
+                        <div className="inline-flex items-center gap-2 px-4 py-2 bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded-lg font-medium">
                             <span>✅</span> Уведомления включены
                         </div>
                     ) : (
@@ -179,44 +199,65 @@ export default function SettingsPage() {
                     )}
                 </div>
 
+                {/* НОВОЕ: Смена пароля */}
+                <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">
+                    <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4">Смена пароля</h2>
+                    <div className="flex gap-4">
+                        <input
+                            type="password"
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            placeholder="Новый пароль (мин. 6 символов)"
+                            className="flex-1 px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400"
+                        />
+                        <button
+                            onClick={changePassword}
+                            disabled={isChangingPassword}
+                            className="px-4 py-2 bg-slate-900 dark:bg-slate-700 text-white rounded-lg hover:bg-slate-800 dark:hover:bg-slate-600 disabled:bg-slate-400 transition-colors"
+                        >
+                            {isChangingPassword ? '...' : 'Сменить'}
+                        </button>
+                    </div>
+                </div>
+
                 {/* Таймер */}
-                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-                    <h2 className="text-lg font-bold text-slate-800 mb-4">Настройки Помодоро</h2>
+                <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">
+                    <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4">Настройки Помодоро</h2>
                     <div className="flex gap-4 items-end">
                         <div>
-                            <label className="text-sm text-slate-500 block mb-1">Работа (мин)</label>
+                            <label className="text-sm text-slate-500 dark:text-slate-400 block mb-1">Работа (мин)</label>
                             <input
                                 type="number"
                                 value={tempWork}
                                 onChange={(e) => setTempWork(Number(e.target.value))}
-                                className="w-24 px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+                                className="w-24 px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                             />
                         </div>
                         <div>
-                            <label className="text-sm text-slate-500 block mb-1">Отдых (мин)</label>
+                            <label className="text-sm text-slate-500 dark:text-slate-400 block mb-1">Отдых (мин)</label>
                             <input
                                 type="number"
                                 value={tempBreak}
                                 onChange={(e) => setTempBreak(Number(e.target.value))}
-                                className="w-24 px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+                                className="w-24 px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                             />
                         </div>
-                        <button onClick={saveTimerSettings} className="px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800">
+                        <button onClick={saveTimerSettings} className="px-4 py-2 bg-slate-900 dark:bg-slate-700 text-white rounded-lg hover:bg-slate-800 dark:hover:bg-slate-600 transition-colors">
                             Сохранить
                         </button>
                     </div>
                 </div>
 
                 {/* Бэкап и восстановление */}
-                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-                    <h2 className="text-lg font-bold text-slate-800 mb-4">Данные</h2>
-                    <p className="text-sm text-slate-500 mb-4">Скачайте копию всех ваших задач и целей или восстановите их из файла.</p>
+                <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">
+                    <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4">Данные</h2>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">Скачайте копию всех ваших задач и целей или восстановите их из файла.</p>
                     <div className="flex gap-4">
-                        <button onClick={exportData} className="px-4 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg hover:bg-indigo-100 font-medium">
+                        <button onClick={exportData} className="px-4 py-2 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/50 font-medium transition-colors">
                             📥 Экспорт в JSON
                         </button>
 
-                        <button onClick={() => fileInputRef.current?.click()} className="px-4 py-2 bg-slate-100 text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-200 font-medium">
+                        <button onClick={() => fileInputRef.current?.click()} className="px-4 py-2 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-600 font-medium transition-colors">
                             📤 Импорт из JSON
                         </button>
                         <input type="file" accept=".json" ref={fileInputRef} onChange={importData} className="hidden" />
@@ -224,10 +265,10 @@ export default function SettingsPage() {
                 </div>
 
                 {/* Опасная зона */}
-                <div className="bg-red-50 p-6 rounded-2xl border border-red-200">
-                    <h2 className="text-lg font-bold text-red-800 mb-2">Опасная зона</h2>
-                    <p className="text-sm text-red-600 mb-4">Удалить ваш аккаунт и все данные без возможности восстановления.</p>
-                    <button onClick={clearAllData} className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium">
+                <div className="bg-red-50 dark:bg-red-900/20 p-6 rounded-2xl border border-red-200 dark:border-red-900/50 transition-colors">
+                    <h2 className="text-lg font-bold text-red-800 dark:text-red-400 mb-2">Опасная зона</h2>
+                    <p className="text-sm text-red-600 dark:text-red-300 mb-4">Удалить ваш аккаунт и все данные без возможности восстановления.</p>
+                    <button onClick={clearAllData} className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium transition-colors">
                         🗑 Удалить аккаунт
                     </button>
                 </div>

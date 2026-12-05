@@ -16,14 +16,15 @@ export interface Goal extends BaseEntity {
 
 export interface MonthPlan extends BaseEntity {
     title: string;
-    month: string; // формат "YYYY-MM"
+    month: string;
     goalId?: string;
     isDone: boolean;
 }
 
 export interface RecurringSeries extends BaseEntity {
     title: string;
-    rule: 'daily' | 'weekly';
+    rule: 'daily' | 'weekly' | 'monthly' | 'half-year' | 'seasonal';
+    daysOfWeek?: number[];
     startDate: string;
     endDate?: string;
     priority: 'low' | 'med' | 'high';
@@ -44,6 +45,13 @@ export interface Task extends BaseEntity {
     isOccurrenceCancelled?: boolean;
     emoji?: string;
     imageUrl?: string;
+    notes?: string;
+}
+
+export interface Note extends BaseEntity {
+    title: string;
+    content: string;
+    color?: string;
 }
 
 export interface PomodoroSession extends BaseEntity {
@@ -59,6 +67,14 @@ export interface Event extends BaseEntity {
     description?: string;
 }
 
+export interface SyncQueueItem {
+    id?: number;
+    tableName: 'tasks' | 'goals' | 'monthPlans' | 'recurringSeries' | 'sessions' | 'events' | 'notes';
+    recordId: string;
+    action: 'upsert' | 'delete';
+    timestamp: number;
+}
+
 class TimeSheetDB extends Dexie {
     tasks!: Table<Task, string>;
     goals!: Table<Goal, string>;
@@ -66,9 +82,12 @@ class TimeSheetDB extends Dexie {
     recurringSeries!: Table<RecurringSeries, string>;
     sessions!: Table<PomodoroSession, string>;
     events!: Table<Event, string>;
+    syncQueue!: Table<SyncQueueItem, number>;
+    notes!: Table<Note, string>;
 
     constructor() {
         super('TimeSheetDB');
+
         this.version(6).stores({
             tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt',
             goals: 'id, year, direction, deletedAt',
@@ -101,7 +120,28 @@ class TimeSheetDB extends Dexie {
             monthPlans: 'id, month, goalId, deletedAt',
             recurringSeries: 'id, startDate, deletedAt',
             sessions: 'id, taskId, completedAt, deletedAt',
+            syncQueue: '++id, tableName, recordId',
             events: 'id, date, deletedAt',
+        });
+        this.version(10).stores({
+            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
+            goals: 'id, year, direction, deletedAt',
+            monthPlans: 'id, month, goalId, deletedAt',
+            recurringSeries: 'id, startDate, deletedAt',
+            sessions: 'id, taskId, completedAt, deletedAt',
+            syncQueue: '++id, tableName, recordId',
+            events: 'id, date, deletedAt',
+        });
+        // ВЕРСИЯ 11: добавлена таблица notes (миграция с v10 → v11 создаст её)
+        this.version(11).stores({
+            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
+            goals: 'id, year, direction, deletedAt',
+            monthPlans: 'id, month, goalId, deletedAt',
+            recurringSeries: 'id, startDate, deletedAt',
+            sessions: 'id, taskId, completedAt, deletedAt',
+            syncQueue: '++id, tableName, recordId',
+            events: 'id, date, deletedAt',
+            notes: 'id, deletedAt',
         });
     }
 }

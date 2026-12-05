@@ -10,6 +10,7 @@ const EMOJI_LIST = ['🔥', '🚀', '💡', '📚', '💻', '💪', '🎯', '�
 
 export default function TodayPage() {
     const [newTitle, setNewTitle] = useState('');
+    const [newNotes, setNewNotes] = useState(''); // <--- НОВОЕ
     const [priority, setPriority] = useState<'low' | 'med' | 'high'>('med');
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [isUploading, setIsUploading] = useState(false);
@@ -76,10 +77,12 @@ export default function TodayPage() {
             pomodoroDone: 0,
             pomodoroPlan: 1,
             imageUrl: imageUrl,
+            notes: newNotes.trim() || undefined, // <--- ПЕРЕДАЕМ ЗАМЕТКУ
         });
 
         syncData().catch(console.error);
         setNewTitle('');
+        setNewNotes(''); // <--- ОЧИЩАЕМ
         setPriority('med');
         setImageFile(null);
         setShowEmoji(false);
@@ -109,7 +112,7 @@ export default function TodayPage() {
 
     const TaskCard = ({ task }: { task: Task }) => (
         <div
-            className={`flex flex-col p-4 bg-white border border-slate-200 shadow-sm rounded-xl transition-all hover:shadow-md ${task.isDone ? 'opacity-60 bg-slate-50' : ''} ${task.isFocus ? 'ring-2 ring-indigo-500/50 bg-indigo-50/30' : ''
+            className={`flex flex-col p-4 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm rounded-xl transition-all hover:shadow-md ${task.isDone ? 'opacity-60 bg-slate-50 dark:bg-slate-800/50' : ''} ${task.isFocus ? 'ring-2 ring-indigo-500/50 bg-indigo-50/30 dark:bg-indigo-900/20' : ''
                 }`}
         >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -118,19 +121,19 @@ export default function TodayPage() {
                         type="checkbox"
                         checked={task.isDone}
                         readOnly
-                        className="w-5 h-5 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 flex-shrink-0"
+                        className="w-5 h-5 cursor-pointer rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 flex-shrink-0"
                     />
                     <div className="flex items-center gap-2">
                         <div className={`w-1.5 h-6 rounded-full flex-shrink-0 ${task.priority === 'high' ? 'bg-red-500' :
-                            task.priority === 'med' ? 'bg-amber-500' : 'bg-green-500'
+                                task.priority === 'med' ? 'bg-amber-500' : 'bg-green-500'
                             }`} />
-                        <span className={`text-base sm:text-lg font-medium ${task.isDone ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+                        <span className={`text-base sm:text-lg font-medium ${task.isDone ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-100'}`}>
                             {task.title}
                         </span>
                     </div>
                 </div>
 
-                <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto mt-2 sm:mt-0 pt-2 sm:pt-0 border-t sm:border-0 border-slate-100">
+                <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto mt-2 sm:mt-0 pt-2 sm:pt-0 border-t sm:border-0 border-slate-100 dark:border-slate-700">
                     <div className="flex gap-2">
                         <button
                             onClick={() => toggleFocus(task)}
@@ -139,22 +142,20 @@ export default function TodayPage() {
                         >
                             🎯
                         </button>
-                        <div className="flex items-center gap-2">
-                            <div className="flex items-center gap-1 bg-slate-100 px-2 py-1 rounded-md text-sm text-slate-600 font-medium" title="Помидоры">
-                                <span>🍅</span> {task.pomodoroDone || 0} / {task.pomodoroPlan || 1}
-                            </div>
-                            {task.totalTimeMin ? (
-                                <div className="flex items-center gap-1 bg-indigo-50 px-2 py-1 rounded-md text-sm text-indigo-600 font-medium" title="Потрачено времени">
-                                    <span>⏱</span> {task.totalTimeMin} мин
-                                </div>
-                            ) : null}
+                        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-700 px-2 py-1 rounded-md text-sm text-slate-600 dark:text-slate-300 font-medium" title="Помидоры">
+                            <span>🍅</span> {task.pomodoroDone || 0} / {task.pomodoroPlan || 1}
                         </div>
+                        {task.totalTimeMin ? (
+                            <div className="flex items-center gap-1 bg-indigo-50 dark:bg-indigo-900/30 px-2 py-1 rounded-md text-sm text-indigo-600 dark:text-indigo-300 font-medium" title="Потрачено времени">
+                                <span>⏱</span> {task.totalTimeMin} мин
+                            </div>
+                        ) : null}
                     </div>
                     <button
                         onClick={() => startPomodoro(task)}
                         className={`px-3 py-1.5 text-sm rounded-lg font-medium transition-colors ${activeTaskId === task.id && isRunning
-                            ? 'bg-red-500 text-white shadow-inner'
-                            : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                                ? 'bg-red-500 text-white shadow-inner'
+                                : 'bg-indigo-50 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/70'
                             }`}
                     >
                         {activeTaskId === task.id && isRunning ? 'Стоп' : '▶ В работу'}
@@ -162,13 +163,20 @@ export default function TodayPage() {
                 </div>
             </div>
 
+            {/* Вывод заметки */}
+            {task.notes && (
+                <div className="mt-3 p-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-700 rounded-lg text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap">
+                    📝 {task.notes}
+                </div>
+            )}
+
             {task.imageUrl && (
                 <div className="mt-4">
                     <div onClick={() => setViewingImage(task.imageUrl!)} className="inline-block group cursor-zoom-in">
                         <img
                             src={task.imageUrl}
                             alt="Фото"
-                            className="max-h-40 rounded-lg border border-slate-200 object-cover group-hover:opacity-90 transition-opacity"
+                            className="max-h-40 rounded-lg border border-slate-200 dark:border-slate-600 object-cover group-hover:opacity-90 transition-opacity"
                         />
                     </div>
                 </div>
@@ -178,9 +186,9 @@ export default function TodayPage() {
 
     return (
         <div className="max-w-3xl mx-auto">
-            <h1 className="text-2xl md:text-3xl font-bold mb-6 text-slate-900">Сегодня</h1>
+            <h1 className="text-2xl md:text-3xl font-bold mb-6 text-slate-900 dark:text-white">Сегодня</h1>
 
-            <form onSubmit={addTask} className="flex flex-col gap-3 mb-10 bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+            <form onSubmit={addTask} className="flex flex-col gap-3 mb-10 bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
                 <div className="flex flex-col sm:flex-row gap-3">
                     <div className="relative flex-1 flex w-full" ref={emojiPickerRef}>
                         <input
@@ -188,7 +196,7 @@ export default function TodayPage() {
                             value={newTitle}
                             onChange={(e) => setNewTitle(e.target.value)}
                             placeholder="Что нужно сделать?"
-                            className="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 pr-10 text-base sm:text-lg"
+                            className="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 pr-10 text-base sm:text-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500"
                         />
                         <button
                             type="button"
@@ -199,13 +207,13 @@ export default function TodayPage() {
                         </button>
 
                         {showEmoji && (
-                            <div className="absolute top-full left-0 mt-2 p-3 bg-white border border-slate-200 rounded-xl shadow-2xl z-20 w-72 grid grid-cols-6 gap-1 max-h-64 overflow-y-auto">
+                            <div className="absolute top-full left-0 mt-2 p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl z-20 w-72 grid grid-cols-6 gap-1 max-h-64 overflow-y-auto">
                                 {EMOJI_LIST.map((emoji, index) => (
                                     <button
                                         key={`${emoji}-${index}`}
                                         type="button"
                                         onClick={() => { setNewTitle(prev => prev + emoji); setShowEmoji(false); }}
-                                        className="text-2xl hover:bg-slate-100 p-1 rounded-lg transition-colors flex items-center justify-center"
+                                        className="text-2xl hover:bg-slate-100 dark:hover:bg-slate-700 p-1 rounded-lg transition-colors flex items-center justify-center"
                                     >
                                         {emoji}
                                     </button>
@@ -218,7 +226,7 @@ export default function TodayPage() {
                         <select
                             value={priority}
                             onChange={(e) => setPriority(e.target.value as any)}
-                            className="px-4 py-3 border border-slate-300 rounded-xl bg-slate-50 font-medium focus:ring-2 focus:ring-indigo-500/50 outline-none text-sm sm:text-base w-full sm:w-36"
+                            className="px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500/50 outline-none text-sm sm:text-base w-full sm:w-36"
                         >
                             <option value="low">Низкий</option>
                             <option value="med">Средний</option>
@@ -235,8 +243,17 @@ export default function TodayPage() {
                     </div>
                 </div>
 
+                {/* Поле для заметки */}
+                <textarea
+                    value={newNotes}
+                    onChange={(e) => setNewNotes(e.target.value)}
+                    placeholder="Добавить заметку (необязательно)"
+                    rows={2}
+                    className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400 resize-none"
+                />
+
                 <div className="flex items-center gap-4">
-                    <label className="cursor-pointer flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 bg-slate-50 hover:bg-indigo-50 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl border border-slate-200 transition-colors">
+                    <label className="cursor-pointer flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 bg-slate-50 dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-slate-800 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl border border-slate-200 dark:border-slate-700 transition-colors">
                         <span>🖼️</span>
                         {imageFile ? 'Фото выбрано' : 'Прикрепить фото'}
                         <input id="file-upload" type="file" accept="image/*" className="hidden" onChange={(e) => setImageFile(e.target.files?.[0] || null)} />
@@ -255,14 +272,14 @@ export default function TodayPage() {
             </form>
 
             {tasks.length === 0 ? (
-                <div className="text-center py-20 bg-white rounded-2xl border border-slate-200 border-dashed">
-                    <p className="text-slate-400 text-lg">На сегодня задач нет. Самое время отдохнуть! ☕️</p>
+                <div className="text-center py-20 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 border-dashed transition-colors">
+                    <p className="text-slate-400 dark:text-slate-500 text-lg">На сегодня задач нет. Самое время отдохнуть! ☕️</p>
                 </div>
             ) : (
                 <div className="space-y-8">
                     {focusTasks.length > 0 && (
                         <div>
-                            <h2 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                            <h2 className="text-sm font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-3 flex items-center gap-2">
                                 <span>🎯</span> Фокус дня
                             </h2>
                             <div className="space-y-3">
@@ -273,7 +290,7 @@ export default function TodayPage() {
 
                     {otherTasks.length > 0 && (
                         <div>
-                            <h2 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-3">Другие задачи</h2>
+                            <h2 className="text-sm font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-3">Другие задачи</h2>
                             <div className="space-y-3">
                                 {otherTasks.map(task => <TaskCard key={task.id} task={task} />)}
                             </div>

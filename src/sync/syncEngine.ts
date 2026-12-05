@@ -176,6 +176,33 @@ if (allLocalTasks.length > 0) {
             });
         }
 
+        // --- 13. PUSH заметки ---
+        const allLocalNotes = await db.notes.toArray();
+        if (allLocalNotes.length > 0) {
+            await supabase.from('notes').upsert(allLocalNotes.map(n => ({
+                id: n.id, user_id: user.id, title: n.title,
+                content: n.content || '', color: n.color || null,
+                updatedAt: n.updatedAt, deletedAt: n.deletedAt || null
+            })));
+        }
+
+        // --- 14. PULL заметки ---
+        const { data: remoteNotes } = await supabase.from('notes').select('*').eq('user_id', user.id);
+        if (remoteNotes) {
+            await db.transaction('rw', db.notes, async () => {
+                for (const rn of remoteNotes) {
+                    const localNote = await db.notes.get(rn.id);
+                    if (!localNote || rn.updatedAt > localNote.updatedAt) {
+                        await db.notes.put({
+                            id: rn.id, title: rn.title,
+                            content: rn.content || '', color: rn.color || undefined,
+                            updatedAt: rn.updatedAt, deletedAt: rn.deletedAt || undefined
+                        });
+                    }
+                }
+            });
+        }
+
         console.log('Синхронизация завершена успешно!');
     } catch (error) {
         console.error('Ошибка синхронизации:', error);
