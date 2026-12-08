@@ -7,21 +7,21 @@ import { supabase } from '../sync/supabaseClient';
 const VAPID_PUBLIC_KEY = 'BEa--JYG3eu0aOicDVfsetXE_xrH_8JmP93yqVtr1hmkiT35sFLJ-2xWP3t7gmYnNkGmcDicpoaxL0ihUFoJyr8';
 
 export default function SettingsPage() {
-    const { workDuration, breakDuration, setDurations } = useTimerStore();
-    const [tempWork, setTempWork] = useState(workDuration);
-    const [tempBreak, setTempBreak] = useState(breakDuration);
+    // ИСПРАВЛЕНО: используем workDurationSec и breakDurationSec
+    const { workDurationSec, breakDurationSec, setDurations } = useTimerStore();
+
+    // Переводим секунды в минуты для отображения в настройках
+    const [tempWork, setTempWork] = useState(Math.floor(workDurationSec / 60));
+    const [tempBreak, setTempBreak] = useState(Math.floor(breakDurationSec / 60));
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    // Состояния для уведомлений
     const [isSubscribed, setIsSubscribed] = useState(false);
     const [isSubscribing, setIsSubscribing] = useState(false);
 
-    // НОВОЕ: Состояния для смены пароля
     const [newPassword, setNewPassword] = useState('');
     const [isChangingPassword, setIsChangingPassword] = useState(false);
 
     useEffect(() => {
-        // Проверяем, подписан ли пользователь
         if ('serviceWorker' in navigator) {
             navigator.serviceWorker.ready.then(async (registration) => {
                 const sub = await registration.pushManager.getSubscription();
@@ -67,7 +67,6 @@ export default function SettingsPage() {
         }
     };
 
-    // НОВОЕ: Функция смены пароля
     const changePassword = async () => {
         if (!newPassword || newPassword.length < 6) {
             alert('Пароль должен быть не менее 6 символов');
@@ -86,7 +85,6 @@ export default function SettingsPage() {
         }
     };
 
-    // Экспорт данных
     const exportData = async () => {
         try {
             const tasks = await db.tasks.toArray();
@@ -108,7 +106,6 @@ export default function SettingsPage() {
         }
     };
 
-    // Импорт данных
     const importData = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -138,7 +135,6 @@ export default function SettingsPage() {
         }
     };
 
-    // ⚠️ УДАЛЕНИЕ АККАУНТА
     const clearAllData = async () => {
         if (confirm("Вы уверены? Это удалит ВАШ АККАУНТ и все данные без возможности восстановления! Вы выйдете из системы.")) {
             try {
@@ -171,7 +167,8 @@ export default function SettingsPage() {
     };
 
     const saveTimerSettings = () => {
-        setDurations(tempWork, tempBreak);
+        // Переводим минуты в секунды при сохранении
+        setDurations(tempWork * 60, tempBreak * 60);
         alert("Настройки таймера сохранены!");
     };
 
@@ -199,7 +196,7 @@ export default function SettingsPage() {
                     )}
                 </div>
 
-                {/* НОВОЕ: Смена пароля */}
+                {/* Смена пароля */}
                 <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">
                     <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4">Смена пароля</h2>
                     <div className="flex gap-4">

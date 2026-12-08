@@ -6,12 +6,18 @@ export interface BaseEntity {
     deletedAt?: number;
 }
 
+export interface Direction extends BaseEntity {
+    name: string;
+    icon?: string; // <--- ДОБАВЛЕНО
+}
+
 export interface Goal extends BaseEntity {
     title: string;
     year: number;
     direction: string;
     isDone: boolean;
     parentId?: string;
+    priority?: 'low' | 'med' | 'high';
 }
 
 export interface MonthPlan extends BaseEntity {
@@ -48,12 +54,6 @@ export interface Task extends BaseEntity {
     notes?: string;
 }
 
-export interface Note extends BaseEntity {
-    title: string;
-    content: string;
-    color?: string;
-}
-
 export interface PomodoroSession extends BaseEntity {
     taskId?: string;
     durationMin: number;
@@ -67,9 +67,18 @@ export interface Event extends BaseEntity {
     description?: string;
 }
 
+export interface Note extends BaseEntity {
+    title: string;
+    content: string;
+    x: number;
+    y: number;
+    color: string;
+    taskId?: string;
+}
+
 export interface SyncQueueItem {
     id?: number;
-    tableName: 'tasks' | 'goals' | 'monthPlans' | 'recurringSeries' | 'sessions' | 'events' | 'notes';
+    tableName: 'tasks' | 'goals' | 'monthPlans' | 'recurringSeries' | 'sessions' | 'events' | 'notes' | 'directions';
     recordId: string;
     action: 'upsert' | 'delete';
     timestamp: number;
@@ -82,47 +91,13 @@ class TimeSheetDB extends Dexie {
     recurringSeries!: Table<RecurringSeries, string>;
     sessions!: Table<PomodoroSession, string>;
     events!: Table<Event, string>;
-    syncQueue!: Table<SyncQueueItem, number>;
     notes!: Table<Note, string>;
+    directions!: Table<Direction, string>;
+    syncQueue!: Table<SyncQueueItem, number>;
 
     constructor() {
         super('TimeSheetDB');
-
-        this.version(6).stores({
-            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt',
-            goals: 'id, year, direction, deletedAt',
-            monthPlans: 'id, month, goalId, deletedAt',
-            recurringSeries: 'id, startDate, deletedAt',
-            sessions: 'id, taskId, completedAt, deletedAt',
-            syncQueue: '++id, tableName, recordId',
-        });
-        this.version(7).stores({
-            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt',
-            goals: 'id, year, direction, deletedAt',
-            monthPlans: 'id, month, goalId, deletedAt',
-            recurringSeries: 'id, startDate, deletedAt',
-            sessions: 'id, taskId, completedAt, deletedAt',
-            syncQueue: '++id, tableName, recordId',
-            events: 'id, date, deletedAt',
-        });
-        this.version(8).stores({
-            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
-            goals: 'id, year, direction, deletedAt',
-            monthPlans: 'id, month, goalId, deletedAt',
-            recurringSeries: 'id, startDate, deletedAt',
-            sessions: 'id, taskId, completedAt, deletedAt',
-            syncQueue: '++id, tableName, recordId',
-            events: 'id, date, deletedAt',
-        });
-        this.version(9).stores({
-            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
-            goals: 'id, year, direction, deletedAt',
-            monthPlans: 'id, month, goalId, deletedAt',
-            recurringSeries: 'id, startDate, deletedAt',
-            sessions: 'id, taskId, completedAt, deletedAt',
-            syncQueue: '++id, tableName, recordId',
-            events: 'id, date, deletedAt',
-        });
+        
         this.version(10).stores({
             tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
             goals: 'id, year, direction, deletedAt',
@@ -131,8 +106,9 @@ class TimeSheetDB extends Dexie {
             sessions: 'id, taskId, completedAt, deletedAt',
             syncQueue: '++id, tableName, recordId',
             events: 'id, date, deletedAt',
+            notes: 'id, deletedAt',
         });
-        // ВЕРСИЯ 11: добавлена таблица notes (миграция с v10 → v11 создаст её)
+
         this.version(11).stores({
             tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
             goals: 'id, year, direction, deletedAt',
@@ -142,6 +118,19 @@ class TimeSheetDB extends Dexie {
             syncQueue: '++id, tableName, recordId',
             events: 'id, date, deletedAt',
             notes: 'id, deletedAt',
+            directions: 'id, deletedAt',
+        });
+
+        this.version(12).stores({
+            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
+            goals: 'id, year, direction, deletedAt',
+            monthPlans: 'id, month, goalId, deletedAt',
+            recurringSeries: 'id, startDate, deletedAt',
+            sessions: 'id, taskId, completedAt, deletedAt',
+            syncQueue: '++id, tableName, recordId',
+            events: 'id, date, deletedAt',
+            notes: 'id, deletedAt',
+            directions: 'id, deletedAt',
         });
     }
 }

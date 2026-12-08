@@ -4,7 +4,12 @@ import { db } from '../db/schema';
 import { useLiveQuery } from 'dexie-react-hooks';
 
 export default function PomodoroPage() {
-    const { timeLeft, isRunning, mode, activeTaskId, toggleTimer, resetTimer, setMode, workDuration, breakDuration, setDurations, setActiveTaskId } = useTimerStore();
+    const {
+        timeLeft, isRunning, mode, activeTaskId,
+        toggleTimer, stopTimer, resetTimer, setMode,
+        workDurationSec, breakDurationSec, setDurations,
+        setActiveTaskId, stopBell
+    } = useTimerStore();
     const [showTaskSelect, setShowTaskSelect] = useState(false);
 
     const allTasks = useLiveQuery(
@@ -17,12 +22,16 @@ export default function PomodoroPage() {
     const seconds = timeLeft % 60;
     const formattedTime = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
 
-    const totalTime = mode === 'work' ? workDuration * 60 : breakDuration * 60;
+    const totalTime = mode === 'work' ? workDurationSec : breakDurationSec;
     const progress = totalTime > 0 ? ((totalTime - timeLeft) / totalTime) * 100 : 0;
 
     const radius = 120;
     const circumference = 2 * Math.PI * radius;
     const strokeDashoffset = circumference - (progress / 100) * circumference;
+
+    const handleStop = () => {
+        stopTimer();
+    };
 
     return (
         <div className="flex flex-col items-center justify-center h-full max-w-lg mx-auto pt-10 pb-10 relative">
@@ -77,24 +86,68 @@ export default function PomodoroPage() {
                 )}
             </div>
 
-            <div className="flex gap-4 mb-14">
-                <button onClick={toggleTimer} className={`px-12 py-4 rounded-2xl text-white font-bold text-xl shadow-lg transition-transform active:scale-95 ${isRunning ? 'bg-amber-500 hover:bg-amber-600' : 'bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-700'}`}>
+            {isRunning && (
+                <button
+                    onClick={handleStop}
+                    className="w-full max-w-sm mb-4 py-3 bg-red-600 text-white rounded-2xl font-bold shadow-lg hover:bg-red-700 transition-colors"
+                >
+                    СТОП
+                </button>
+            )}
+
+            <div className="flex gap-3 w-full max-w-sm mb-14">
+                <button
+                    onClick={toggleTimer}
+                    className={`flex-1 py-4 rounded-2xl text-white font-bold text-xl shadow-lg transition-transform active:scale-95 ${isRunning ? 'bg-amber-500 hover:bg-amber-600' : 'bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-700'
+                        }`}
+                >
                     {isRunning ? 'ПАУЗА' : 'СТАРТ'}
                 </button>
-                <button onClick={resetTimer} className="px-8 py-4 rounded-2xl text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-bold shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-95 transition-transform">
+                <button
+                    onClick={resetTimer}
+                    className="flex-1 py-4 rounded-2xl text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-bold shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-95 transition-transform"
+                >
                     СБРОС
                 </button>
             </div>
 
-            <div className="flex gap-8 items-center bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">
+            <div className="flex gap-4 items-center bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">
                 <div className="flex flex-col items-center">
-                    <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 uppercase tracking-wide">Работа (мин)</label>
-                    <input type="number" min="1" max="120" value={workDuration} onChange={(e) => setDurations(Number(e.target.value), breakDuration)} className="w-20 text-center border-2 border-slate-200 dark:border-slate-600 rounded-xl p-2 text-lg font-medium bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-slate-400 dark:focus:border-slate-500 focus:outline-none transition-colors" />
+                    <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 uppercase tracking-wide">Работа</label>
+                    <div className="flex gap-1 items-center">
+                        <input
+                            type="number" min="0" max="120"
+                            value={Math.floor(workDurationSec / 60)}
+                            onChange={(e) => setDurations((Number(e.target.value) * 60) + (workDurationSec % 60), breakDurationSec)}
+                            className="w-16 text-center border-2 border-slate-200 dark:border-slate-600 rounded-xl p-2 text-lg font-medium bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-slate-400 dark:focus:border-slate-500 focus:outline-none transition-colors"
+                        />
+                        <span>:</span>
+                        <input
+                            type="number" min="0" max="59"
+                            value={workDurationSec % 60}
+                            onChange={(e) => setDurations((Math.floor(workDurationSec / 60) * 60) + Number(e.target.value), breakDurationSec)}
+                            className="w-16 text-center border-2 border-slate-200 dark:border-slate-600 rounded-xl p-2 text-lg font-medium bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-slate-400 dark:focus:border-slate-500 focus:outline-none transition-colors"
+                        />
+                    </div>
                 </div>
                 <div className="w-px h-12 bg-slate-200 dark:bg-slate-700"></div>
                 <div className="flex flex-col items-center">
-                    <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 uppercase tracking-wide">Отдых (мин)</label>
-                    <input type="number" min="1" max="60" value={breakDuration} onChange={(e) => setDurations(workDuration, Number(e.target.value))} className="w-20 text-center border-2 border-slate-200 dark:border-slate-600 rounded-xl p-2 text-lg font-medium bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-slate-400 dark:focus:border-slate-500 focus:outline-none transition-colors" />
+                    <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 uppercase tracking-wide">Отдых</label>
+                    <div className="flex gap-1 items-center">
+                        <input
+                            type="number" min="0" max="60"
+                            value={Math.floor(breakDurationSec / 60)}
+                            onChange={(e) => setDurations(workDurationSec, (Number(e.target.value) * 60) + (breakDurationSec % 60))}
+                            className="w-16 text-center border-2 border-slate-200 dark:border-slate-600 rounded-xl p-2 text-lg font-medium bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-slate-400 dark:focus:border-slate-500 focus:outline-none transition-colors"
+                        />
+                        <span>:</span>
+                        <input
+                            type="number" min="0" max="59"
+                            value={breakDurationSec % 60}
+                            onChange={(e) => setDurations(workDurationSec, (Math.floor(breakDurationSec / 60) * 60) + Number(e.target.value))}
+                            className="w-16 text-center border-2 border-slate-200 dark:border-slate-600 rounded-xl p-2 text-lg font-medium bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-slate-400 dark:focus:border-slate-500 focus:outline-none transition-colors"
+                        />
+                    </div>
                 </div>
             </div>
         </div>

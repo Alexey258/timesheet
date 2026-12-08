@@ -12,7 +12,7 @@ export default function RecurringForm() {
     const [isOpen, setIsOpen] = useState(false);
     const [title, setTitle] = useState('');
     const [rule, setRule] = useState<'daily' | 'weekly' | 'monthly' | 'half-year' | 'seasonal'>('daily');
-    const [selectedDays, setSelectedDays] = useState<number[]>([1]); // По умолчанию Пн
+    const [selectedDays, setSelectedDays] = useState<number[]>([1]);
     const [priority, setPriority] = useState<'low' | 'med' | 'high'>('med');
     const [startDate] = useState(new Date().toLocaleDateString('sv-SE'));
 
@@ -37,7 +37,7 @@ export default function RecurringForm() {
         };
 
         await db.recurringSeries.add(newSeries);
-        const count = await materializeSeries(newSeries, new Date(startDate), 60); // Генерируем на 2 месяца вперед
+        const count = await materializeSeries(newSeries, new Date(startDate), 60);
         syncData().catch(console.error);
 
         alert(`Серия создана! Сгенерировано задач: ${count}`);
@@ -49,9 +49,9 @@ export default function RecurringForm() {
         return (
             <button
                 onClick={() => setIsOpen(true)}
-                className="mb-6 text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-medium underline underline-offset-2"
+                className="mb-6 text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-medium"
             >
-                + Добавить бытовую или повторяющуюся задачу
+                + Повторяющееся событие
             </button>
         );
     }
@@ -100,7 +100,6 @@ export default function RecurringForm() {
                 </div>
             </div>
 
-            {/* Выбор дней недели (только если rule === 'weekly') */}
             {rule === 'weekly' && (
                 <div className="flex gap-1 mt-2">
                     {DAYS.map(day => (

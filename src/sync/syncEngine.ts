@@ -1,28 +1,42 @@
 import { supabase } from './supabaseClient';
 import { db } from '../db/schema';
 
-
 export async function syncData() {
-    const { data: { user }, error } = await supabase.auth.getUser();
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        console.warn('Нет интернета, синхронизация пропущена');
+        return;
+    }
 
-    if (error?.status === 403) throw new Error('403 Forbidden');
+    let user = null;
+    try {
+        const { data, error } = await supabase.auth.getUser();
+        if (error?.status === 403) throw new Error('403 Forbidden');
+        user = data.user;
+    } catch (e: any) {
+        console.error('Ошибка получения пользователя:', e);
+        if (e.message === '403 Forbidden') throw e;
+        return;
+    }
+
     if (!user) return;
 
     try {       
         // --- 1. PUSH задачи ---
-const allLocalTasks = await db.tasks.toArray();
-if (allLocalTasks.length > 0) {
-    await supabase.from('tasks').upsert(allLocalTasks.map(t => ({
-        id: t.id, user_id: user.id, title: t.title, date: t.date, isDone: t.isDone,
-        priority: t.priority, importance: t.importance, isFocus: t.isFocus,
-        pomodoroDone: t.pomodoroDone, pomodoroPlan: t.pomodoroPlan,
-        monthPlanId: t.monthPlanId, seriesId: t.seriesId,
-        isOccurrenceCancelled: t.isOccurrenceCancelled || false,
-        imageUrl: t.imageUrl || null, updatedAt: t.updatedAt, deletedAt: t.deletedAt || null
-    })));
-}
+        const allLocalTasks = await db.tasks.toArray();
+        if (allLocalTasks.length > 0) {
+            await supabase.from('tasks').upsert(allLocalTasks.map(t => ({
+                id: t.id, user_id: user.id, title: t.title, date: t.date, isDone: t.isDone,
+                priority: t.priority, importance: t.importance, isFocus: t.isFocus,
+                pomodoroDone: t.pomodoroDone, pomodoroPlan: t.pomodoroPlan,
+                monthPlanId: t.monthPlanId, seriesId: t.seriesId,
+                isOccurrenceCancelled: t.isOccurrenceCancelled || false,
+                imageUrl: t.imageUrl || null, 
+                updatedAt: t.updatedAt, deletedAt: t.deletedAt || null
+            })));
+        }
+
         // --- 2. PULL задачи ---
-        const { data: remoteTasks } = await supabase.from('tasks').select('*').eq('user_id', user.id);
+        const { data: remoteTasks } = await supabase.from('tasks').select('*').eq('user_id', user.id).limit(100);
         if (remoteTasks) {
             await db.transaction('rw', db.tasks, async () => {
                 for (const rt of remoteTasks) {
@@ -34,7 +48,8 @@ if (allLocalTasks.length > 0) {
                             pomodoroDone: rt.pomodoroDone, pomodoroPlan: rt.pomodoroPlan,
                             monthPlanId: rt.monthPlanId, seriesId: rt.seriesId,
                             isOccurrenceCancelled: rt.isOccurrenceCancelled,
-                            imageUrl: rt.imageUrl || undefined, updatedAt: rt.updatedAt, deletedAt: rt.deletedAt || undefined
+                            imageUrl: rt.imageUrl || undefined, 
+                            updatedAt: rt.updatedAt, deletedAt: rt.deletedAt || undefined
                         });
                     }
                 }
@@ -71,7 +86,7 @@ if (allLocalTasks.length > 0) {
         if (allLocalGoals.length > 0) {
             await supabase.from('goals').upsert(allLocalGoals.map(g => ({
                 id: g.id, user_id: user.id, title: g.title, year: g.year,
-                direction: g.direction, isDone: g.isDone,
+                direction: g.direction, isDone: g.isDone, parentId: g.parentId || null,
                 updatedAt: g.updatedAt, deletedAt: g.deletedAt || null
             })));
         }
@@ -85,7 +100,7 @@ if (allLocalTasks.length > 0) {
                     if (!localGoal || rg.updatedAt > localGoal.updatedAt) {
                         await db.goals.put({
                             id: rg.id, title: rg.title, year: rg.year,
-                            direction: rg.direction, isDone: rg.isDone,
+                            direction: rg.direction, isDone: rg.isDone, parentId: rg.parentId || undefined,
                             updatedAt: rg.updatedAt, deletedAt: rg.deletedAt || undefined
                         });
                     }
@@ -149,14 +164,26 @@ if (allLocalTasks.length > 0) {
             });
         }
 
-        // --- 11. PUSH сессии помодоро ---
+               // --- 11. PUSH сессии помодоро ---
         const allLocalSessions = await db.sessions.toArray();
         if (allLocalSessions.length > 0) {
-            await supabase.from('pomodoro_sessions').upsert(allLocalSessions.map(s => ({
-                id: s.id, user_id: user.id, task_id: s.taskId || null,
-                duration_min: s.durationMin, completed_at: s.completedAt,
-                updated_at: s.updatedAt, deleted_at: s.deletedAt || null
-            })));
+            const sessionsToSync = allLocalSessions.map(s => ({
+                id: s.id, 
+                user_id: user.id, 
+                task_id: s.taskId || null,
+                // ПРИНУДИТЕЛЬНОЕ ОКРУГЛЕНИЕ
+                duration_min: Math.round(Number(s.durationMin) || 0), 
+                completed_at: s.completedAt,
+                updated_at: s.updatedAt, 
+                deleted_at: s.deletedAt || null
+            }));
+
+            // Отправляем только те, где duration_min > 0
+            const validSessions = sessionsToSync.filter(s => s.duration_min > 0);
+
+            if (validSessions.length > 0) {
+                await supabase.from('pomodoro_sessions').upsert(validSessions);
+            }
         }
 
         // --- 12. PULL сессии помодоро ---
@@ -176,17 +203,42 @@ if (allLocalTasks.length > 0) {
             });
         }
 
-        // --- 13. PUSH заметки ---
+        // --- 13. PUSH направления ---
+        const allDirections = await db.directions.toArray();
+        if (allDirections.length > 0) {
+            await supabase.from('directions').upsert(allDirections.map(d => ({
+                id: d.id, user_id: user.id, name: d.name,
+                updatedAt: d.updatedAt, deletedAt: d.deletedAt || null
+            })));
+        }
+
+        // --- 14. PULL направления ---
+        const { data: remoteDirections } = await supabase.from('directions').select('*').eq('user_id', user.id);
+        if (remoteDirections) {
+            await db.transaction('rw', db.directions, async () => {
+                for (const rd of remoteDirections) {
+                    const localDir = await db.directions.get(rd.id);
+                    if (!localDir || rd.updatedAt > localDir.updatedAt) {
+                        await db.directions.put({
+                            id: rd.id, name: rd.name,
+                            updatedAt: rd.updatedAt, deletedAt: rd.deletedAt || undefined
+                        });
+                    }
+                }
+            });
+        }
+
+        // --- 15. PUSH заметки ---
         const allLocalNotes = await db.notes.toArray();
         if (allLocalNotes.length > 0) {
             await supabase.from('notes').upsert(allLocalNotes.map(n => ({
-                id: n.id, user_id: user.id, title: n.title,
-                content: n.content || '', color: n.color || null,
+                id: n.id, user_id: user.id, title: n.title, content: n.content,
+                x: n.x, y: n.y, color: n.color, taskId: n.taskId || null,
                 updatedAt: n.updatedAt, deletedAt: n.deletedAt || null
             })));
         }
 
-        // --- 14. PULL заметки ---
+        // --- 16. PULL заметки ---
         const { data: remoteNotes } = await supabase.from('notes').select('*').eq('user_id', user.id);
         if (remoteNotes) {
             await db.transaction('rw', db.notes, async () => {
@@ -194,8 +246,8 @@ if (allLocalTasks.length > 0) {
                     const localNote = await db.notes.get(rn.id);
                     if (!localNote || rn.updatedAt > localNote.updatedAt) {
                         await db.notes.put({
-                            id: rn.id, title: rn.title,
-                            content: rn.content || '', color: rn.color || undefined,
+                            id: rn.id, title: rn.title, content: rn.content,
+                            x: rn.x, y: rn.y, color: rn.color, taskId: rn.taskId || undefined,
                             updatedAt: rn.updatedAt, deletedAt: rn.deletedAt || undefined
                         });
                     }

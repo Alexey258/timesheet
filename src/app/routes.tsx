@@ -16,17 +16,33 @@ import StatsPage from '../pages/StatsPage';
 import SettingsPage from '../pages/SettingsPage';
 import HelpPage from '../pages/HelpPage';
 import SeriesList from '../pages/SeriesList';
+import NotesPage from '../pages/NotesPage';
 
-// --- КОМПОНЕНТ-ЗАЩИТНИК ---
 function ProtectedLayout() {
     const [session, setSession] = useState<any>(undefined);
     const [isSyncing, setIsSyncing] = useState(false);
     const [isBanned, setIsBanned] = useState(false);
 
     useEffect(() => {
-        supabase.auth.getSession().then(({ data: { session } }) => {
-            setSession(session);
-        });
+        // Жесткий таймаут: если за 3 секунды сессия не пришла — выкидываем на логин
+        const timeout = setTimeout(() => {
+            if (session === undefined) {
+                console.warn('Сессия зависла, перенаправляем на вход');
+                setSession(null);
+                setIsSyncing(false);
+            }
+        }, 3000);
+
+        supabase.auth.getSession()
+            .then(({ data: { session } }) => {
+                clearTimeout(timeout);
+                setSession(session);
+            })
+            .catch((err) => {
+                clearTimeout(timeout);
+                console.error('Ошибка получения сессии:', err);
+                setSession(null);
+            });
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
             setSession(session);
@@ -34,36 +50,48 @@ function ProtectedLayout() {
                 db.tasks.clear();
                 db.goals.clear();
                 db.sessions.clear();
+                db.events.clear();
+                db.monthPlans.clear();
+                db.notes.clear();
+                db.directions.clear();
             }
         });
 
-        return () => subscription.unsubscribe();
+        return () => {
+            clearTimeout(timeout);
+            subscription.unsubscribe();
+        };
     }, []);
 
     useEffect(() => {
         if (session) {
             setIsSyncing(true);
-            db.tasks.clear().then(() => {
-                syncData()
-                    .catch((err) => {
-                        // Если при синхронизации вернулась ошибка 403 — значит, пользователь заблокирован
-                        if (err?.status === 403 || err?.message?.includes('403')) {
-                            setIsBanned(true);
-                        }
-                    })
-                    .finally(() => setIsSyncing(false));
-            });
-        }
-    }, [session]);
+            // Таймаут для синхронизации: если синк висит больше 5 секунд, пускаем пользователя
+            const syncTimeout = setTimeout(() => {
+                console.warn('Синхронизация зависла, пускаем пользователя');
+                setIsSyncing(false);
+            }, 5000);
 
-    // Если пользователь заблокирован — показываем красивую заглушку
+            syncData()
+                .catch((err) => {
+                    if (err?.status === 403 || err?.message?.includes('403')) {
+                        setIsBanned(true);
+                    }
+                })
+                .finally(() => {
+                    clearTimeout(syncTimeout);
+                    setIsSyncing(false);
+                });
+        }
+    }, [session?.user?.id]);
+
     if (isBanned) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
-                <div className="bg-white p-8 rounded-3xl shadow-xl max-w-md w-full border border-red-200 text-center">
+            <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-4 transition-colors">
+                <div className="bg-white dark:bg-slate-800 p-8 rounded-3xl shadow-xl max-w-md w-full border border-red-200 dark:border-red-900/50 text-center">
                     <div className="text-6xl mb-4">🚫</div>
-                    <h1 className="text-2xl font-bold text-slate-900 mb-2">Доступ ограничен</h1>
-                    <p className="text-slate-500 mb-6">
+                    <h1 className="text-2xl font-bold text-slate-900 dark:text-white mb-2">Доступ ограничен</h1>
+                    <p className="text-slate-500 dark:text-slate-400 mb-6">
                         Ваш аккаунт был заблокирован администратором. Если вы считаете, что это ошибка, пожалуйста, свяжитесь с поддержкой.
                     </p>
                     <button
@@ -71,7 +99,7 @@ function ProtectedLayout() {
                             supabase.auth.signOut();
                             window.location.reload();
                         }}
-                        className="w-full py-3 bg-slate-900 text-white font-semibold rounded-xl hover:bg-slate-800 transition-colors"
+                        className="w-full py-3 bg-slate-900 dark:bg-indigo-600 text-white font-semibold rounded-xl hover:bg-slate-800 dark:hover:bg-indigo-700 transition-colors"
                     >
                         Выйти
                     </button>
@@ -80,10 +108,10 @@ function ProtectedLayout() {
         );
     }
 
-    if (session === undefined || isSyncing) {
+    if (session === undefined) {
         return (
-            <div className="h-screen flex items-center justify-center bg-slate-50 text-slate-500 text-lg">
-                Синхронизация данных...
+            <div className="h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 text-lg transition-colors">
+                Проверка сессии...
             </div>
         );
     }
@@ -92,10 +120,17 @@ function ProtectedLayout() {
         return <Navigate to="/login" replace />;
     }
 
+    if (isSyncing) {
+        return (
+            <div className="h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 text-lg transition-colors">
+                Синхронизация данных...
+            </div>
+        );
+    }
+
     return <AppLayout />;
 }
 
-// --- РОУТЕР (ВОТ ЗДЕСЬ БЫЛА ОШИБКА) ---
 export const router = createBrowserRouter([
     {
         path: '/login',
@@ -115,6 +150,7 @@ export const router = createBrowserRouter([
             { path: 'settings', element: <SettingsPage /> },
             { path: 'help', element: <HelpPage /> },
             { path: 'series', element: <SeriesList /> },
+            { path: 'notes', element: <NotesPage /> },
         ]
     }
 ]);
