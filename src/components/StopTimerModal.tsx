@@ -9,7 +9,6 @@ export default function StopTimerModal() {
         stopModalStartedAt, stopTimer, setActiveTaskId
     } = useTimerStore();
 
-    // Проверяем stopModalTaskId
     if (!showStopModal || !stopModalTaskId) return null;
 
     const handleConfirm = async () => {
@@ -21,10 +20,15 @@ export default function StopTimerModal() {
 
         const task = await db.tasks.get(stopModalTaskId);
         if (task) {
+            // Засчитываем помидор, если работали хотя бы 1 секунду
+            const newPomDone = elapsedSec > 0 ? (task.pomodoroDone || 0) + 1 : task.pomodoroDone;
+
             await updateTask(stopModalTaskId, {
                 isDone: true,
-                totalTimeMin: (task.totalTimeMin || 0) + elapsedMin
+                totalTimeMin: (task.totalTimeMin || 0) + elapsedMin,
+                pomodoroDone: newPomDone
             });
+
             await db.sessions.add({
                 id: crypto.randomUUID(),
                 taskId: stopModalTaskId,
@@ -39,8 +43,31 @@ export default function StopTimerModal() {
         setActiveTaskId(undefined);
     };
 
-    const handleCancel = () => {
+    const handleCancel = async () => {
         setShowStopModal(false);
+
+        const elapsedMs = stopModalStartedAt ? Date.now() - stopModalStartedAt : 0;
+        const elapsedSec = Math.round(elapsedMs / 1000);
+        const elapsedMin = Math.max(1, Math.ceil(elapsedSec / 60));
+
+        if (elapsedSec >= 60) {
+            const task = await db.tasks.get(stopModalTaskId);
+            if (task) {
+                await updateTask(stopModalTaskId, {
+                    totalTimeMin: (task.totalTimeMin || 0) + elapsedMin,
+                    pomodoroDone: (task.pomodoroDone || 0) + 1
+                });
+                await db.sessions.add({
+                    id: crypto.randomUUID(),
+                    taskId: stopModalTaskId,
+                    durationMin: elapsedMin,
+                    completedAt: new Date().toISOString(),
+                    updatedAt: Date.now()
+                });
+                syncData().catch(console.error);
+            }
+        }
+
         stopTimer();
         setActiveTaskId(undefined);
     };

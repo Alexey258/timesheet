@@ -4,6 +4,7 @@ import { supabase } from '../sync/supabaseClient';
 import { db } from '../db/schema';
 import { syncData } from '../sync/syncEngine';
 
+// Убедитесь, что пути к файлам правильные!
 import AppLayout from './AppLayout';
 import LoginPage from '../pages/LoginPage';
 import TodayPage from '../pages/TodayPage';

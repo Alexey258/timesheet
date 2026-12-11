@@ -2,15 +2,14 @@ import { useState, useRef, useEffect } from 'react';
 import { db } from '../db/schema';
 import { useTimerStore } from '../stores/timerStore';
 import { supabase } from '../sync/supabaseClient';
+import { GlassCard } from '../components/GlassCard';
+import { PageHeader } from '../components/PageHeader';
 
-// Вставьте сюда ваш публичный ключ VAPID
 const VAPID_PUBLIC_KEY = 'BEa--JYG3eu0aOicDVfsetXE_xrH_8JmP93yqVtr1hmkiT35sFLJ-2xWP3t7gmYnNkGmcDicpoaxL0ihUFoJyr8';
 
 export default function SettingsPage() {
-    // ИСПРАВЛЕНО: используем workDurationSec и breakDurationSec
     const { workDurationSec, breakDurationSec, setDurations } = useTimerStore();
 
-    // Переводим секунды в минуты для отображения в настройках
     const [tempWork, setTempWork] = useState(Math.floor(workDurationSec / 60));
     const [tempBreak, setTempBreak] = useState(Math.floor(breakDurationSec / 60));
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -39,7 +38,6 @@ export default function SettingsPage() {
         setIsSubscribing(true);
         try {
             const registration = await navigator.serviceWorker.ready;
-
             const subscription = await registration.pushManager.subscribe({
                 userVisibleOnly: true,
                 applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
@@ -49,12 +47,8 @@ export default function SettingsPage() {
             if (!user) return;
 
             const subJson = subscription.toJSON();
-
             await supabase.from('push_subscriptions').upsert({
-                user_id: user.id,
-                endpoint: subJson.endpoint,
-                p256dh: subJson.keys!.p256dh,
-                auth: subJson.keys!.auth
+                user_id: user.id, endpoint: subJson.endpoint, p256dh: subJson.keys!.p256dh, auth: subJson.keys!.auth
             }, { onConflict: 'endpoint' });
 
             setIsSubscribed(true);
@@ -68,10 +62,7 @@ export default function SettingsPage() {
     };
 
     const changePassword = async () => {
-        if (!newPassword || newPassword.length < 6) {
-            alert('Пароль должен быть не менее 6 символов');
-            return;
-        }
+        if (!newPassword || newPassword.length < 6) { alert('Пароль должен быть не менее 6 символов'); return; }
         setIsChangingPassword(true);
         try {
             const { error } = await supabase.auth.updateUser({ password: newPassword });
@@ -91,7 +82,6 @@ export default function SettingsPage() {
             const goals = await db.goals.toArray();
             const sessions = await db.sessions.toArray();
             const series = await db.recurringSeries.toArray();
-
             const data = { tasks, goals, sessions, series };
             const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
@@ -116,11 +106,7 @@ export default function SettingsPage() {
 
             if (confirm("Внимание! Импорт перезапишет текущие данные. Продолжить?")) {
                 await db.transaction('rw', db.tasks, db.goals, db.sessions, db.recurringSeries, async () => {
-                    await db.tasks.clear();
-                    await db.goals.clear();
-                    await db.sessions.clear();
-                    await db.recurringSeries.clear();
-
+                    await db.tasks.clear(); await db.goals.clear(); await db.sessions.clear(); await db.recurringSeries.clear();
                     if (data.tasks) await db.tasks.bulkAdd(data.tasks);
                     if (data.goals) await db.goals.bulkAdd(data.goals);
                     if (data.sessions) await db.sessions.bulkAdd(data.sessions);
@@ -142,23 +128,15 @@ export default function SettingsPage() {
                 if (!session) return;
 
                 const { error } = await supabase.functions.invoke('delete-account', {
-                    headers: {
-                        Authorization: `Bearer ${session.access_token}`
-                    }
+                    headers: { Authorization: `Bearer ${session.access_token}` }
                 });
-
                 if (error) throw error;
 
-                await db.tasks.clear();
-                await db.goals.clear();
-                await db.sessions.clear();
-                await db.recurringSeries.clear();
-                await db.events.clear();
-                await db.monthPlans.clear();
+                await db.tasks.clear(); await db.goals.clear(); await db.sessions.clear();
+                await db.recurringSeries.clear(); await db.events.clear(); await db.monthPlans.clear();
 
                 await supabase.auth.signOut();
                 window.location.href = '/login';
-
             } catch (error: any) {
                 console.error("Ошибка удаления аккаунта:", error);
                 alert(`Не удалось удалить аккаунт: ${error.message}`);
@@ -167,121 +145,87 @@ export default function SettingsPage() {
     };
 
     const saveTimerSettings = () => {
-        // Переводим минуты в секунды при сохранении
         setDurations(tempWork * 60, tempBreak * 60);
         alert("Настройки таймера сохранены!");
     };
 
     return (
         <div className="max-w-3xl mx-auto pb-20">
-            <h1 className="text-3xl font-bold text-slate-900 dark:text-white mb-8">Настройки</h1>
+            <PageHeader title="Настройки" />
 
             <div className="space-y-6">
-                {/* Уведомления */}
-                <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">
+                <GlassCard className="p-6">
                     <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-2">Push-уведомления</h2>
                     <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">Получайте напоминания о событиях, даже когда приложение закрыто.</p>
                     {isSubscribed ? (
-                        <div className="inline-flex items-center gap-2 px-4 py-2 bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded-lg font-medium">
+                        <div className="inline-flex items-center gap-2 px-4 py-2 bg-green-50/50 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded-lg font-medium">
                             <span>✅</span> Уведомления включены
                         </div>
                     ) : (
-                        <button
-                            onClick={subscribeToPush}
-                            disabled={isSubscribing}
-                            className="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 disabled:bg-indigo-400 transition-colors flex items-center gap-2"
-                        >
+                        <button onClick={subscribeToPush} disabled={isSubscribing} className="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 disabled:bg-indigo-400 transition-colors flex items-center gap-2 shadow-sm">
                             <span>🔔</span> {isSubscribing ? 'Подключение...' : 'Включить уведомления'}
                         </button>
                     )}
-                </div>
+                </GlassCard>
 
-                {/* Смена пароля */}
-                <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">
+                <GlassCard className="p-6">
                     <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4">Смена пароля</h2>
                     <div className="flex gap-4">
-                        <input
-                            type="password"
-                            value={newPassword}
-                            onChange={(e) => setNewPassword(e.target.value)}
-                            placeholder="Новый пароль (мин. 6 символов)"
-                            className="flex-1 px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400"
-                        />
-                        <button
-                            onClick={changePassword}
-                            disabled={isChangingPassword}
-                            className="px-4 py-2 bg-slate-900 dark:bg-slate-700 text-white rounded-lg hover:bg-slate-800 dark:hover:bg-slate-600 disabled:bg-slate-400 transition-colors"
-                        >
+                        <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Новый пароль (мин. 6 символов)" className="flex-1 px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white/50 dark:bg-slate-900/50 text-slate-900 dark:text-white placeholder-slate-400 backdrop-blur-sm" />
+                        <button onClick={changePassword} disabled={isChangingPassword} className="px-4 py-2 bg-slate-900 dark:bg-slate-700 text-white rounded-lg hover:bg-slate-800 dark:hover:bg-slate-600 disabled:bg-slate-400 transition-colors">
                             {isChangingPassword ? '...' : 'Сменить'}
                         </button>
                     </div>
-                </div>
+                </GlassCard>
 
-                {/* Таймер */}
-                <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">
+                <GlassCard className="p-6">
                     <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4">Настройки Помодоро</h2>
                     <div className="flex gap-4 items-end">
                         <div>
                             <label className="text-sm text-slate-500 dark:text-slate-400 block mb-1">Работа (мин)</label>
-                            <input
-                                type="number"
-                                value={tempWork}
-                                onChange={(e) => setTempWork(Number(e.target.value))}
-                                className="w-24 px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                            />
+                            <input type="number" value={tempWork} onChange={(e) => setTempWork(Number(e.target.value))} className="w-24 px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white/50 dark:bg-slate-900/50 text-slate-900 dark:text-white backdrop-blur-sm" />
                         </div>
                         <div>
                             <label className="text-sm text-slate-500 dark:text-slate-400 block mb-1">Отдых (мин)</label>
-                            <input
-                                type="number"
-                                value={tempBreak}
-                                onChange={(e) => setTempBreak(Number(e.target.value))}
-                                className="w-24 px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                            />
+                            <input type="number" value={tempBreak} onChange={(e) => setTempBreak(Number(e.target.value))} className="w-24 px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white/50 dark:bg-slate-900/50 text-slate-900 dark:text-white backdrop-blur-sm" />
                         </div>
                         <button onClick={saveTimerSettings} className="px-4 py-2 bg-slate-900 dark:bg-slate-700 text-white rounded-lg hover:bg-slate-800 dark:hover:bg-slate-600 transition-colors">
                             Сохранить
                         </button>
                     </div>
-                </div>
+                </GlassCard>
 
-                {/* Бэкап и восстановление */}
-                <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">
+                <GlassCard className="p-6">
                     <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4">Данные</h2>
                     <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">Скачайте копию всех ваших задач и целей или восстановите их из файла.</p>
                     <div className="flex gap-4">
-                        <button onClick={exportData} className="px-4 py-2 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/50 font-medium transition-colors">
+                        <button onClick={exportData} className="px-4 py-2 bg-indigo-50/50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/50 font-medium transition-colors backdrop-blur-sm">
                             📥 Экспорт в JSON
                         </button>
-
-                        <button onClick={() => fileInputRef.current?.click()} className="px-4 py-2 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-600 font-medium transition-colors">
+                        <button onClick={() => fileInputRef.current?.click()} className="px-4 py-2 bg-slate-100/50 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-600 font-medium transition-colors backdrop-blur-sm">
                             📤 Импорт из JSON
                         </button>
                         <input type="file" accept=".json" ref={fileInputRef} onChange={importData} className="hidden" />
                     </div>
-                </div>
+                </GlassCard>
 
-                {/* Опасная зона */}
-                <div className="bg-red-50 dark:bg-red-900/20 p-6 rounded-2xl border border-red-200 dark:border-red-900/50 transition-colors">
+                <GlassCard className="p-6 bg-red-50/50 dark:bg-red-900/10 border-red-200 dark:border-red-900/50">
                     <h2 className="text-lg font-bold text-red-800 dark:text-red-400 mb-2">Опасная зона</h2>
                     <p className="text-sm text-red-600 dark:text-red-300 mb-4">Удалить ваш аккаунт и все данные без возможности восстановления.</p>
-                    <button onClick={clearAllData} className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium transition-colors">
+                    <button onClick={clearAllData} className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium transition-colors shadow-sm">
                         🗑 Удалить аккаунт
                     </button>
-                </div>
+                </GlassCard>
             </div>
         </div>
     );
 }
 
-// Вспомогательная функция для конвертации ключа
 function urlBase64ToUint8Array(base64String: string) {
     const padding = '='.repeat((4 - base64String.length % 4) % 4);
     const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
     const rawData = window.atob(base64);
     const outputArray = new Uint8Array(rawData.length);
-    for (let i = 0; i < rawData.length; ++i) {
-        outputArray[i] = rawData.charCodeAt(i);
-    }
+    for (let i = 0; i < rawData.length; ++i) { outputArray[i] = rawData.charCodeAt(i); }
     return outputArray;
 }

@@ -4,11 +4,21 @@ import { db, type Task } from '../db/schema';
 import RecurringForm from '../components/RecurringForm';
 import { createTask } from '../db/dbHelpers';
 import { syncData } from '../sync/syncEngine';
+import { GlassCard } from '../components/GlassCard';
+import { PageHeader } from '../components/PageHeader';
+import TaskEditModal from '../components/TaskEditModal';
+import { Inbox, CheckCircle2, Circle, Trash2, X } from 'lucide-react';
 
 export default function WeekPage() {
     const [newTitle, setNewTitle] = useState('');
     const [selectedPlanId, setSelectedPlanId] = useState<string | ''>('');
     const [selectedDate, setSelectedDate] = useState(new Date().toLocaleDateString('sv-SE'));
+    const [pomodoroPlan, setPomodoroPlan] = useState<number>(1);
+
+    const [editingTask, setEditingTask] = useState<Task | null>(null);
+
+    // Состояния для модалки удаления
+    const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
 
     const today = new Date();
     const startOfWeek = new Date(today);
@@ -34,25 +44,56 @@ export default function WeekPage() {
     const addTask = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!newTitle.trim()) return;
-        await createTask({ title: newTitle.trim(), date: selectedDate, isDone: false, priority: 'med', importance: 'med', isFocus: false, pomodoroDone: 0, pomodoroPlan: 1, monthPlanId: selectedPlanId ? String(selectedPlanId) : undefined });
+        await createTask({
+            title: newTitle.trim(), date: selectedDate, isDone: false, priority: 'med', importance: 'med', isFocus: false,
+            pomodoroDone: 0, pomodoroPlan: pomodoroPlan, monthPlanId: selectedPlanId ? String(selectedPlanId) : undefined
+        });
         syncData().catch(console.error);
-        setNewTitle('');
-        setSelectedPlanId('');
+        setNewTitle(''); setSelectedPlanId(''); setPomodoroPlan(1);
     };
 
-    const toggleTask = async (task: Task) => {
+    const toggleTask = async (e: React.MouseEvent, task: Task) => {
+        e.stopPropagation();
         if (!task.id) return;
         await db.tasks.update(task.id, { isDone: !task.isDone, updatedAt: Date.now() });
         syncData().catch(console.error);
     };
 
-    const cancelOccurrence = async (e: React.MouseEvent, task: Task) => {
+    // Открытие модалки удаления
+    const handleDeleteClick = (e: React.MouseEvent, task: Task) => {
         e.stopPropagation();
-        if (!task.id) return;
-        if (confirm('Отменить только этот день? Остальные повторения останутся.')) {
-            await db.tasks.update(task.id, { isOccurrenceCancelled: true, updatedAt: Date.now() });
-            syncData().catch(console.error);
+        setTaskToDelete(task);
+    };
+
+    // Удалить только этот день (для серии) или обычную задачу
+    const confirmDeleteSingle = async () => {
+        if (!taskToDelete?.id) return;
+
+        if (taskToDelete.seriesId) {
+            // Помечаем, что этот день отменен
+            await db.tasks.update(taskToDelete.id, { isOccurrenceCancelled: true, updatedAt: Date.now() });
+        } else {
+            // Просто удаляем
+            await db.tasks.update(taskToDelete.id, { deletedAt: Date.now(), updatedAt: Date.now() });
         }
+
+        syncData().catch(console.error);
+        setTaskToDelete(null);
+    };
+
+    // Удалить всю серию
+    const confirmDeleteSeries = async () => {
+        if (!taskToDelete?.seriesId) return;
+
+        await db.recurringSeries.update(taskToDelete.seriesId, { deletedAt: Date.now(), updatedAt: Date.now() });
+
+        const tasksToDelete = await db.tasks.where('seriesId').equals(taskToDelete.seriesId).toArray();
+        for (const t of tasksToDelete) {
+            await db.tasks.update(t.id, { deletedAt: Date.now(), updatedAt: Date.now() });
+        }
+
+        syncData().catch(console.error);
+        setTaskToDelete(null);
     };
 
     const getPlanTitle = (planId?: string) => {
@@ -61,26 +102,37 @@ export default function WeekPage() {
     };
 
     return (
-        <div className="max-w-7xl mx-auto">
-            <h1 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white mb-6">Неделя</h1>
+        <div className="max-w-7xl mx-auto flex flex-col pb-10">
+            <PageHeader title="Неделя" subtitle="Планируйте свои задачи по дням" />
 
-            <form onSubmit={addTask} className="flex flex-col md:flex-row gap-2 mb-4 bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">
-                <input type="text" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Что нужно сделать?" className="w-full md:flex-1 px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 text-sm sm:text-base bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400" />
-                <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
-                    <select value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="w-full sm:w-auto px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm sm:text-base">
-                        {weekDays.map(d => <option key={d.dateStr} value={d.dateStr}>{d.dayName}, {d.dayNumber}</option>)}
-                    </select>
-                    <select value={selectedPlanId} onChange={(e) => setSelectedPlanId(e.target.value)} className="w-full sm:w-auto px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm sm:text-base md:w-48">
-                        <option value="">-- Без привязки --</option>
-                        {monthPlans.filter(p => !p.isDone).map(plan => <option key={plan.id} value={plan.id}>{plan.title}</option>)}
-                    </select>
-                    <button type="submit" className="w-full sm:w-auto px-6 py-2 bg-slate-900 dark:bg-indigo-600 text-white rounded-xl hover:bg-slate-800 dark:hover:bg-indigo-700 font-medium text-sm sm:text-base transition-colors whitespace-nowrap">Добавить</button>
-                </div>
-            </form>
+            <GlassCard className="flex flex-col md:flex-row gap-2 mb-4 p-3 flex-shrink-0">
+                <form onSubmit={addTask} className="flex flex-col md:flex-row gap-2 w-full">
+                    <input type="text" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Что нужно сделать?" className="w-full md:flex-1 px-4 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 text-sm sm:text-base bg-white/50 dark:bg-slate-900/50 text-slate-900 dark:text-white placeholder-slate-400 backdrop-blur-sm" />
+                    <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+                        <select value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="w-full sm:w-auto px-3 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl bg-white/50 dark:bg-slate-900/50 text-slate-900 dark:text-white text-sm sm:text-base backdrop-blur-sm cursor-pointer">
+                            {weekDays.map(d => <option key={d.dateStr} value={d.dateStr}>{d.dayName}, {d.dayNumber}</option>)}
+                        </select>
+                        <select value={selectedPlanId} onChange={(e) => setSelectedPlanId(e.target.value)} className="w-full sm:w-auto px-3 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl bg-white/50 dark:bg-slate-900/50 text-slate-900 dark:text-white text-sm sm:text-base md:w-48 backdrop-blur-sm cursor-pointer">
+                            <option value="">-- Без привязки --</option>
+                            {monthPlans.filter(p => !p.isDone).map(plan => <option key={plan.id} value={plan.id}>{plan.title}</option>)}
+                        </select>
+                        <select value={pomodoroPlan} onChange={(e) => setPomodoroPlan(Number(e.target.value))} className="w-full sm:w-32 px-3 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl bg-white/50 dark:bg-slate-900/50 text-slate-900 dark:text-white text-sm sm:text-base backdrop-blur-sm cursor-pointer">
+                            <option value={0}>Без таймера</option>
+                            <option value={1}>1 🍅</option>
+                            <option value={2}>2 🍅</option>
+                            <option value={3}>3 🍅</option>
+                            <option value={4}>4 🍅</option>
+                        </select>
+                        <button type="submit" className="w-full sm:w-auto px-6 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 font-medium text-sm sm:text-base transition-colors whitespace-nowrap shadow-sm">Добавить</button>
+                    </div>
+                </form>
+            </GlassCard>
 
-            <RecurringForm />
+            <div className="flex-shrink-0 mb-4">
+                <RecurringForm />
+            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-7 gap-4 mt-6">
+            <div className="grid grid-cols-1 md:grid-cols-7 gap-3 items-start">
                 {weekDays.map((day) => {
                     const priorityOrder = { high: 0, med: 1, low: 2 };
                     const dayTasks = tasks
@@ -88,46 +140,134 @@ export default function WeekPage() {
                         .sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
 
                     return (
-                        <div key={day.dateStr} className={`flex flex-col gap-3 p-3 md:p-0 rounded-xl md:rounded-none ${day.isToday ? 'bg-indigo-50/50 dark:bg-indigo-900/20 md:bg-slate-100 md:dark:bg-slate-800 border border-indigo-100 dark:border-indigo-800 md:border-0' : ''}`}>
-                            <div className={`text-center pb-2 border-b flex md:flex-col items-center justify-center gap-2 md:gap-0 ${day.isToday ? 'border-indigo-200 dark:border-indigo-800 md:border-slate-300 md:dark:border-slate-700' : 'border-slate-200 dark:border-slate-700'}`}>
-                                <div className="text-xs md:text-sm text-slate-500 dark:text-slate-400 uppercase tracking-wider">{day.dayName}</div>
-                                <div className={`text-xl md:text-2xl font-semibold ${day.isToday ? 'text-indigo-600 dark:text-indigo-400 md:text-red-500' : 'text-slate-900 dark:text-white'}`}>{day.dayNumber}</div>
+                        <div key={day.dateStr} className={`flex flex-col rounded-2xl h-[600px] ${day.isToday ? 'bg-indigo-50/50 dark:bg-indigo-900/10 border border-indigo-200 dark:border-indigo-800/50' : 'bg-slate-50/50 dark:bg-slate-900/30 border border-slate-200/60 dark:border-slate-800'}`}>
+
+                            <div className={`p-3 text-center border-b flex md:flex-col items-center justify-center gap-2 md:gap-1 flex-shrink-0 ${day.isToday ? 'border-indigo-200 dark:border-indigo-800/50' : 'border-slate-200/60 dark:border-slate-800'}`}>
+                                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{day.dayName}</div>
+                                <div className={`text-xl md:text-2xl font-bold ${day.isToday ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-900 dark:text-white'}`}>{day.dayNumber}</div>
                             </div>
 
-                            <div className="space-y-2 flex-1">
-                                {dayTasks.map(task => {
-                                    const planTitle = getPlanTitle(task.monthPlanId);
-                                    const priorityClasses = task.isDone
-                                        ? 'opacity-50 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
-                                        : task.priority === 'high' ? 'bg-white dark:bg-slate-800 border-[3px] border-red-500 dark:border-red-600' :
-                                            task.priority === 'med' ? 'bg-white dark:bg-slate-800 border-[3px] border-orange-500 dark:border-orange-600' :
-                                                'bg-white dark:bg-slate-800 border-[3px] border-emerald-500 dark:border-emerald-600';
+                            <div className="flex-1 overflow-y-auto p-2 space-y-2 custom-scrollbar min-h-0">
+                                {dayTasks.length === 0 ? (
+                                    <div className="h-full flex flex-col items-center justify-center text-slate-300 dark:text-slate-700 opacity-50 py-10">
+                                        <Inbox className="w-8 h-8 mb-1" />
+                                        <span className="text-xs">Пусто</span>
+                                    </div>
+                                ) : (
+                                    dayTasks.map(task => {
+                                        const planTitle = getPlanTitle(task.monthPlanId);
 
-                                    return (
-                                        <div key={task.id} className={`p-3 text-sm border rounded-xl shadow-sm group relative transition-colors ${priorityClasses}`}>
-                                            <div className="flex items-start gap-2 cursor-pointer" onClick={() => toggleTask(task)}>
-                                                <input type="checkbox" checked={task.isDone} readOnly className="w-4 h-4 mt-0.5 flex-shrink-0 rounded border-slate-300 dark:border-slate-600" />
-                                                <span className={`font-medium ${task.isDone ? 'line-through text-slate-500 dark:text-slate-400' : 'text-slate-800 dark:text-slate-100'}`}>
-                                                    {task.title}
-                                                    {task.seriesId && <span className="ml-1 text-blue-500" title="Повторяющаяся">🔁</span>}
-                                                </span>
-                                            </div>
-                                            {planTitle && (
-                                                <div className="mt-2 text-[10px] text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2 py-1 rounded-md truncate">
-                                                    📅 {planTitle}
+                                        const priorityClasses = task.isDone
+                                            ? 'opacity-50 bg-slate-100 dark:bg-slate-800/50 border-transparent'
+                                            : task.priority === 'high' ? 'bg-white dark:bg-slate-800 border-l-4 border-l-red-500 shadow-sm hover:shadow-md' :
+                                                task.priority === 'med' ? 'bg-white dark:bg-slate-800 border-l-4 border-l-orange-500 shadow-sm hover:shadow-md' :
+                                                    'bg-white dark:bg-slate-800 border-l-4 border-l-emerald-500 shadow-sm hover:shadow-md';
+
+                                        return (
+                                            <div
+                                                key={task.id}
+                                                onClick={() => setEditingTask(task)}
+                                                className={`p-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer transition-all group relative ${priorityClasses}`}
+                                            >
+                                                <div className="flex items-start gap-2">
+                                                    <button onClick={(e) => toggleTask(e, task)} className="mt-0.5 flex-shrink-0 text-slate-400 hover:text-indigo-500 transition-colors">
+                                                        {task.isDone ? <CheckCircle2 className="w-4 h-4 text-indigo-500 fill-indigo-100 dark:fill-indigo-900/30" /> : <Circle className="w-4 h-4" />}
+                                                    </button>
+
+                                                    <span className={`font-medium leading-snug break-words flex-1 pr-6 ${task.isDone ? 'line-through text-slate-500 dark:text-slate-400' : 'text-slate-800 dark:text-slate-100'}`}>
+                                                        {task.title}
+                                                        {task.seriesId && <span className="ml-1 text-blue-500 text-xs" title="Повторяющаяся">🔁</span>}
+                                                    </span>
                                                 </div>
-                                            )}
-                                            {task.seriesId && (
-                                                <button onClick={(e) => cancelOccurrence(e, task)} className="absolute top-2 right-2 opacity-100 md:opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 transition-opacity p-1" title="Отменить только этот день">✕</button>
-                                            )}
-                                        </div>
-                                    );
-                                })}
+
+                                                {planTitle && (
+                                                    <div className="mt-1.5 text-[9px] text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-1.5 py-0.5 rounded-md truncate w-fit font-medium">
+                                                        📅 {planTitle}
+                                                    </div>
+                                                )}
+
+                                                {/* ТОЛЬКО ОДНА КНОПКА КОРЗИНЫ */}
+                                                <button
+                                                    onClick={(e) => handleDeleteClick(e, task)}
+                                                    className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 transition-all p-1.5 bg-white/80 dark:bg-slate-800/80 rounded-md shadow-sm"
+                                                    title="Удалить"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            </div>
+                                        );
+                                    })
+                                )}
                             </div>
                         </div>
                     );
                 })}
             </div>
+
+            {/* МОДАЛКА РЕДАКТИРОВАНИЯ */}
+            <TaskEditModal
+                task={editingTask}
+                isOpen={!!editingTask}
+                onClose={() => setEditingTask(null)}
+            />
+
+            {/* МОДАЛКА УДАЛЕНИЯ */}
+            {taskToDelete && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+                    <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 max-w-md w-full shadow-2xl animate-in zoom-in-95 duration-200">
+                        <div className="flex items-center gap-3 mb-4">
+                            <div className="p-2 bg-red-100 dark:bg-red-900/30 rounded-full">
+                                <Trash2 className="w-6 h-6 text-red-600 dark:text-red-400" />
+                            </div>
+                            <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+                                {taskToDelete.seriesId ? 'Удалить повторяющуюся?' : 'Удалить задачу?'}
+                            </h2>
+                        </div>
+
+                        <p className="text-slate-600 dark:text-slate-300 mb-6">
+                            Задача: <strong>{taskToDelete.title}</strong>
+                        </p>
+
+                        {taskToDelete.seriesId ? (
+                            <div className="flex flex-col gap-2">
+                                <button
+                                    onClick={confirmDeleteSingle}
+                                    className="w-full py-3 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 rounded-xl font-semibold hover:bg-amber-200 dark:hover:bg-amber-900/50 transition-colors flex items-center justify-center gap-2"
+                                >
+                                    <X className="w-5 h-5" /> Удалить только в этот день
+                                </button>
+                                <button
+                                    onClick={confirmDeleteSeries}
+                                    className="w-full py-3 bg-red-600 text-white rounded-xl font-semibold hover:bg-red-700 transition-colors flex items-center justify-center gap-2 shadow-sm"
+                                >
+                                    <Trash2 className="w-5 h-5" /> Удалить всю серию
+                                </button>
+                                <button
+                                    onClick={() => setTaskToDelete(null)}
+                                    className="w-full py-3 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-medium transition-colors mt-2"
+                                >
+                                    Отмена
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="flex flex-col gap-2">
+                                <button
+                                    onClick={confirmDeleteSingle}
+                                    className="w-full py-3 bg-red-600 text-white rounded-xl font-semibold hover:bg-red-700 transition-colors flex items-center justify-center gap-2 shadow-sm"
+                                >
+                                    <Trash2 className="w-5 h-5" /> Да, удалить
+                                </button>
+                                <button
+                                    onClick={() => setTaskToDelete(null)}
+                                    className="w-full py-3 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-medium transition-colors"
+                                >
+                                    Отмена
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

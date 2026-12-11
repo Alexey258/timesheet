@@ -1,32 +1,28 @@
 import { useState } from 'react';
+import { GlassCard } from '../components/GlassCard';
+import { PageHeader } from '../components/PageHeader';
 
 const HelpItem = ({ title, children }: { title: string, children: React.ReactNode }) => {
     const [isOpen, setIsOpen] = useState(false);
     return (
-        <div className="border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 overflow-hidden mb-3 shadow-sm transition-colors">
-            <button
-                onClick={() => setIsOpen(!isOpen)}
-                className="w-full px-6 py-4 text-left flex justify-between items-center hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
-            >
+        <GlassCard className="mb-3 overflow-hidden p-0">
+            <button onClick={() => setIsOpen(!isOpen)} className="w-full px-6 py-4 text-left flex justify-between items-center hover:bg-white/40 dark:hover:bg-slate-800/40 transition-colors">
                 <span className="font-semibold text-slate-800 dark:text-slate-100">{title}</span>
-                <span className={`text-slate-400 transform transition-transform ${isOpen ? 'rotate-180' : ''}`}>
-                    ▼
-                </span>
+                <span className={`text-slate-400 transform transition-transform ${isOpen ? 'rotate-180' : ''}`}>▼</span>
             </button>
             {isOpen && (
-                <div className="px-6 pb-4 pt-2 text-slate-600 dark:text-slate-300 text-sm leading-relaxed border-t border-slate-100 dark:border-slate-700">
+                <div className="px-6 pb-4 pt-2 text-slate-600 dark:text-slate-300 text-sm leading-relaxed border-t border-slate-200/50 dark:border-slate-700/50">
                     {children}
                 </div>
             )}
-        </div>
+        </GlassCard>
     );
 };
 
 export default function HelpPage() {
     return (
         <div className="max-w-3xl mx-auto pb-20">
-            <h1 className="text-3xl font-bold text-slate-900 dark:text-white mb-2">Как пользоваться</h1>
-            <p className="text-slate-500 dark:text-slate-400 mb-8">Краткое руководство по вашему личному трекеру целей и времени.</p>
+            <PageHeader title="Как пользоваться" subtitle="Краткое руководство по вашему личному трекеру целей и времени." />
 
             <div className="space-y-2">
                 <HelpItem title="🎨 Темная тема">
@@ -36,9 +32,9 @@ export default function HelpPage() {
                 <HelpItem title="🎯 Направления и Цели (Год)">
                     <p className="mb-2">На странице «Год» вы работаете с направлениями и целями:</p>
                     <ul className="list-disc pl-5 space-y-1">
-                        <li><b>Направления:</b> Это категории (Работа, Здоровье). Вы можете создавать свои направления, переименовывать их и удалять. У каждого направления есть прогресс-бар.</li>
-                        <li><b>Цели:</b> Внутри каждого направления вы создаете цели. Их можно разбивать на подцели. У цели есть приоритет (высокий/средний/низкий).</li>
-                        <li><b>Прогресс:</b> Автоматически считается по выполненным подцелям. Если у цели есть подцели, показывается прогресс-бар.</li>
+                        <li><b>Направления:</b> Это категории (Работа, Здоровье). Вы можете создавать свои направления, переименовывать их и удалять.</li>
+                        <li><b>Цели:</b> Внутри каждого направления вы создаете цели. Их можно разбивать на подцели.</li>
+                        <li><b>Прогресс:</b> Автоматически считается по выполненным подцелям.</li>
                     </ul>
                 </HelpItem>
 
@@ -54,7 +50,6 @@ export default function HelpPage() {
                 <HelpItem title="🍅 Метод Помодоро и Учет времени">
                     <p className="mb-2">На странице «Помодоро» вы можете выбрать <b>любую активную задачу</b> и запустить таймер.</p>
                     <ul className="list-disc pl-5 space-y-1">
-                        <li>Настройки таймера позволяют задать время в <b>минутах и секундах</b>.</li>
                         <li>Когда время выйдет, прозвучит сигнал, а задача получит <b>+1 🍅</b>.</li>
                         <li>Вы можете <b>перетаскивать</b> мини-таймер по экрану.</li>
                         <li>Кнопка <b>СТОП</b> позволяет завершить задачу, записав время, или просто остановить таймер.</li>
@@ -85,48 +80,16 @@ export default function HelpPage() {
                 <HelpItem title="📝 Заметки (доска и в задачах)">
                     <p className="mb-2">У вас есть два вида заметок:</p>
                     <ul className="list-disc pl-5 space-y-2">
-                        <li>
-                            <b>Доска заметок:</b> Перейдите на страницу <b>«Заметки»</b>. Вы можете создавать стикеры, перетаскивать их, менять цвет и форматировать текст.
-                        </li>
-                        <li>
-                            <b>Заметки к задачам:</b> При создании или редактировании задачи (✏️) вы можете добавить заметку. Она появится на доске заметок с привязкой к задаче. При удалении задачи заметка также удаляется.
-                        </li>
+                        <li><b>Доска заметок:</b> Перейдите на страницу <b>«Заметки»</b>. Вы можете создавать стикеры, перетаскивать их, менять цвет и форматировать текст.</li>
+                        <li><b>Заметки к задачам:</b> При создании или редактировании задачи (✏️) вы можете добавить заметку.</li>
                     </ul>
-                </HelpItem>
-
-                <HelpItem title="✏️ Редактирование и удаление">
-                    <p className="mb-2">Вы можете управлять своими записями:</p>
-                    <ul className="list-disc pl-5 space-y-1">
-                        <li><b>Задачи:</b> Нажмите на иконку <b>✏️</b>, чтобы изменить название и добавить заметку, или <b>🗑</b>, чтобы удалить задачу и все её заметки.</li>
-                        <li><b>События:</b> В Календаре рядом с событием есть кнопки редактирования и удаления.</li>
-                        <li><b>Цели и направления:</b> На странице «Год» используйте кнопки ✏️ и 🗑.</li>
-                    </ul>
-                </HelpItem>
-
-                <HelpItem title="🔐 Пароль и Регистрация">
-                    <p className="mb-2">Безопасность вашего аккаунта:</p>
-                    <ul className="list-disc pl-5 space-y-1">
-                        <li>При регистрации на вашу почту приходит письмо для подтверждения.</li>
-                        <li>Если вы забыли пароль, на экране входа есть кнопка «Забыли пароль?».</li>
-                    </ul>
-                </HelpItem>
-
-                <HelpItem title="🔔 Push-уведомления">
-                    <p>Включите уведомления в <b>Настройках</b>. Приложение напомнит вам о событии за 1 час и за 15 минут до начала, а также пришлет уведомление, когда закончится Помодоро.</p>
                 </HelpItem>
 
                 <HelpItem title="☁️ Синхронизация, Безопасность и Локальные данные">
                     <p className="mb-2">Приложение работает по принципу <b>Offline-First</b>:</p>
                     <ul className="list-disc pl-5 space-y-2">
-                        <li>
-                            <b>Локальные записи:</b> Все ваши действия сохраняются в <b>локальную базу браузера (IndexedDB)</b>. Вы можете пользоваться трекером без интернета.
-                        </li>
-                        <li>
-                            <b>Фоновая синхронизация:</b> Как только интернет появляется, приложение автоматически отправляет изменения в облако (Supabase).
-                        </li>
-                        <li>
-                            <b>Безопасность:</b> В облаке ваши данные защищены. Другие пользователи не видят ваши задачи.
-                        </li>
+                        <li><b>Локальные записи:</b> Все ваши действия сохраняются в <b>локальную базу браузера (IndexedDB)</b>.</li>
+                        <li><b>Фоновая синхронизация:</b> Как только интернет появляется, приложение автоматически отправляет изменения в облако (Supabase).</li>
                     </ul>
                 </HelpItem>
             </div>

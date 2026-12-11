@@ -8,7 +8,7 @@ export interface BaseEntity {
 
 export interface Direction extends BaseEntity {
     name: string;
-    icon?: string; // <--- ДОБАВЛЕНО
+    icon?: string;
 }
 
 export interface Goal extends BaseEntity {
@@ -73,7 +73,11 @@ export interface Note extends BaseEntity {
     x: number;
     y: number;
     color: string;
-    taskId?: string;
+    width?: number;       // Ширина стикера
+    height?: number;      // Высота стикера
+    taskId?: string;      // Привязка к задаче
+    eventId?: string;     // <--- НОВОЕ: Привязка к событию
+    directionId?: string; // <--- НОВОЕ: Привязка к направлению (Год)
 }
 
 export interface SyncQueueItem {
@@ -130,6 +134,19 @@ class TimeSheetDB extends Dexie {
             syncQueue: '++id, tableName, recordId',
             events: 'id, date, deletedAt',
             notes: 'id, deletedAt',
+            directions: 'id, deletedAt',
+        });
+
+        // ВЕРСИЯ 13: Добавляем индексы для новых полей в notes
+        this.version(13).stores({
+            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
+            goals: 'id, year, direction, deletedAt',
+            monthPlans: 'id, month, goalId, deletedAt',
+            recurringSeries: 'id, startDate, deletedAt',
+            sessions: 'id, taskId, completedAt, deletedAt',
+            syncQueue: '++id, tableName, recordId',
+            events: 'id, date, deletedAt',
+            notes: 'id, deletedAt, taskId, eventId, directionId', // <--- ОБНОВЛЕНО
             directions: 'id, deletedAt',
         });
     }

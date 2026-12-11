@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../sync/supabaseClient';
+import { GlassCard } from '../components/GlassCard';
 
 export default function LoginPage() {
     const [isLogin, setIsLogin] = useState(true);
@@ -10,7 +11,7 @@ export default function LoginPage() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [message, setMessage] = useState<string | null>(null);
-    const [showPassword, setShowPassword] = useState(false); // <--- НОВОЕ
+    const [showPassword, setShowPassword] = useState(false);
 
     const navigate = useNavigate();
 
@@ -49,8 +50,8 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-4 transition-colors">
-            <div className="bg-white dark:bg-slate-800 p-8 rounded-3xl shadow-xl max-w-md w-full border border-slate-200 dark:border-slate-700 transition-colors">
+        <div className="min-h-screen flex items-center justify-center p-4 transition-colors">
+            <GlassCard className="p-8 max-w-md w-full animate-in zoom-in duration-300">
                 <div className="text-center mb-8">
                     <span className="text-4xl">⏱</span>
                     <h1 className="text-2xl font-bold text-slate-900 dark:text-white mt-2">Таймшит</h1>
@@ -60,13 +61,13 @@ export default function LoginPage() {
                 </div>
 
                 {error && (
-                    <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-sm rounded-lg">
+                    <div className="mb-4 p-3 bg-red-50/50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-sm rounded-lg backdrop-blur-sm">
                         {error}
                     </div>
                 )}
 
                 {message && (
-                    <div className="mb-4 p-3 bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 text-sm rounded-lg">
+                    <div className="mb-4 p-3 bg-green-50/50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 text-sm rounded-lg backdrop-blur-sm">
                         {message}
                     </div>
                 )}
@@ -74,47 +75,22 @@ export default function LoginPage() {
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
                         <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Email</label>
-                        <input
-                            type="email"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            required
-                            className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400"
-                            placeholder="you@example.com"
-                            autoComplete="email"
-                        />
+                        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none bg-white/50 dark:bg-slate-900/50 text-slate-900 dark:text-white placeholder-slate-400 backdrop-blur-sm" placeholder="you@example.com" autoComplete="email" />
                     </div>
 
                     {!isReset && (
                         <div>
                             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Пароль</label>
-                            {/* ИСПРАВЛЕНО: Добавлен глазик */}
                             <div className="relative">
-                                <input
-                                    type={showPassword ? "text" : "password"}
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                    required
-                                    className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400 pr-10"
-                                    placeholder="••••••••"
-                                    autoComplete={isLogin ? "current-password" : "new-password"}
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => setShowPassword(!showPassword)}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                                >
+                                <input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} required className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none bg-white/50 dark:bg-slate-900/50 text-slate-900 dark:text-white placeholder-slate-400 pr-10 backdrop-blur-sm" placeholder="••••••••" autoComplete={isLogin ? "current-password" : "new-password"} />
+                                <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                                     {showPassword ? '🙈' : '👁️'}
                                 </button>
                             </div>
                         </div>
                     )}
 
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 transition-colors disabled:bg-indigo-400"
-                    >
+                    <button type="submit" disabled={loading} className="w-full py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 transition-colors disabled:bg-indigo-400 shadow-sm">
                         {loading ? 'Загрузка...' : isReset ? 'Отправить ссылку' : isLogin ? 'Войти' : 'Зарегистрироваться'}
                     </button>
                 </form>
@@ -123,35 +99,23 @@ export default function LoginPage() {
                     {!isReset && (
                         <div>
                             {isLogin ? 'Нет аккаунта? ' : 'Уже есть аккаунт? '}
-                            <button
-                                type="button"
-                                onClick={() => { setIsLogin(!isLogin); setError(null); }}
-                                className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline"
-                            >
+                            <button type="button" onClick={() => { setIsLogin(!isLogin); setError(null); }} className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">
                                 {isLogin ? 'Создать' : 'Войти'}
                             </button>
                         </div>
                     )}
 
                     {!isReset ? (
-                        <button
-                            type="button"
-                            onClick={() => { setIsReset(true); setError(null); setMessage(null); }}
-                            className="text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors text-xs"
-                        >
+                        <button type="button" onClick={() => { setIsReset(true); setError(null); setMessage(null); }} className="text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors text-xs">
                             Забыли пароль?
                         </button>
                     ) : (
-                        <button
-                            type="button"
-                            onClick={() => { setIsReset(false); setError(null); setMessage(null); }}
-                            className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline"
-                        >
+                        <button type="button" onClick={() => { setIsReset(false); setError(null); setMessage(null); }} className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">
                             Вернуться ко входу
                         </button>
                     )}
                 </div>
-            </div>
+            </GlassCard>
         </div>
     );
 }

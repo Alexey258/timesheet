@@ -1,9 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { motion, AnimatePresence } from 'framer-motion';
 import { db, type Goal, type Direction } from '../db/schema';
 import { syncData } from '../sync/syncEngine';
 import EditModal from '../components/EditModal';
-import { Folder, Briefcase, Heart, Book, Home, DollarSign, Activity } from 'lucide-react';
+import { GlassCard } from '../components/GlassCard';
+import { PageHeader } from '../components/PageHeader';
+import { Folder, Briefcase, Heart, Book, Home, DollarSign, Activity, ChevronDown, ChevronRight, CheckCircle2, Circle, FileText } from 'lucide-react';
 
 const ICON_OPTIONS = [
     { name: 'Folder', icon: Folder },
@@ -15,6 +18,16 @@ const ICON_OPTIONS = [
     { name: 'Activity', icon: Activity },
 ];
 
+const DIRECTION_GRADIENTS: Record<string, string> = {
+    Folder: 'from-slate-100 to-slate-50 dark:from-slate-800 dark:to-slate-900 border-slate-300 dark:border-slate-700',
+    Briefcase: 'from-blue-100/80 to-blue-50/50 dark:from-blue-900/40 dark:to-slate-900 border-blue-300 dark:border-blue-700/50',
+    Heart: 'from-rose-100/80 to-rose-50/50 dark:from-rose-900/40 dark:to-slate-900 border-rose-300 dark:border-rose-700/50',
+    Book: 'from-amber-100/80 to-amber-50/50 dark:from-amber-900/40 dark:to-slate-900 border-amber-300 dark:border-amber-700/50',
+    Home: 'from-emerald-100/80 to-emerald-50/50 dark:from-emerald-900/40 dark:to-slate-900 border-emerald-300 dark:border-emerald-700/50',
+    DollarSign: 'from-indigo-100/80 to-indigo-50/50 dark:from-indigo-900/40 dark:to-slate-900 border-indigo-300 dark:border-indigo-700/50',
+    Activity: 'from-purple-100/80 to-purple-50/50 dark:from-purple-900/40 dark:to-slate-900 border-purple-300 dark:border-purple-700/50',
+};
+
 export default function YearPage() {
     const [newGoalTitle, setNewGoalTitle] = useState('');
     const [newGoalPriority, setNewGoalPriority] = useState<'low' | 'med' | 'high'>('med');
@@ -25,50 +38,127 @@ export default function YearPage() {
     const [isAddingDirection, setIsAddingDirection] = useState(false);
     const currentYear = new Date().getFullYear();
 
+    // Модалка для целей/направлений
     const [modalConfig, setModalConfig] = useState({
+        isOpen: false, title: '', initialValue: '', isDelete: false, onSave: (val: string) => { },
+    });
+
+    // Модалка для заметок
+    const [noteModalConfig, setNoteModalConfig] = useState({
         isOpen: false,
         title: '',
         initialValue: '',
-        isDelete: false,
-        onSave: (val: string) => { },
+        onSave: (val: string) => {},
     });
 
     const directions = useLiveQuery(() => db.directions.filter(d => !d.deletedAt).toArray()) || [];
     const goals = useLiveQuery(() => db.goals.where('year').equals(currentYear).filter(g => !g.deletedAt).toArray()) || [];
-    const rootGoals = goals.filter(g => !g.parentId);
+    
+    const [isTreeOpen, setIsTreeOpen] = useState(false);
+    const [expandedNodes, setExpandedNodes] = useState<Set<string>>(() => new Set(goals.map(g => g.id)));
+    const [collapsedGoalIds, setCollapsedGoalIds] = useState<Set<string>>(new Set());
+    const treeRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-        if (directions.length > 0 && !selectedDirection) {
-            setSelectedDirection(directions[0].name);
-        }
+        setExpandedNodes(new Set(goals.map(g => g.id)));
+    }, [goals.length]);
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (isTreeOpen && treeRef.current && !treeRef.current.contains(event.target as Node)) {
+                setIsTreeOpen(false);
+            }
+        };
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => document.removeEventListener("mousedown", handleClickOutside);
+    }, [isTreeOpen]);
+
+    const toggleNode = (e: React.MouseEvent, id: string) => {
+        e.stopPropagation();
+        const newExpanded = new Set(expandedNodes);
+        if (newExpanded.has(id)) newExpanded.delete(id);
+        else newExpanded.add(id);
+        setExpandedNodes(newExpanded);
+    };
+
+    const toggleCollapse = (e: React.MouseEvent, id: string) => {
+        e.stopPropagation();
+        const newCollapsed = new Set(collapsedGoalIds);
+        if (newCollapsed.has(id)) newCollapsed.delete(id);
+        else newCollapsed.add(id);
+        setCollapsedGoalIds(newCollapsed);
+    };
+
+    const renderSelectTree = (parentId: string | undefined, level = 0) => {
+        const children = goals.filter(g => g.parentId === parentId);
+        if (children.length === 0) return null;
+
+        return children.map(child => {
+            const hasChildren = goals.some(g => g.parentId === child.id);
+            const isExpanded = expandedNodes.has(child.id);
+            
+            return (
+                <div key={child.id}>
+                    <div 
+                        className="flex items-center gap-1 px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer text-sm text-slate-700 dark:text-slate-300 transition-colors"
+                        style={{ paddingLeft: `${12 + level * 16}px` }}
+                        onClick={() => { setParentId(child.id); setIsTreeOpen(false); }}
+                    >
+                        {hasChildren ? (
+                            <button onClick={(e) => toggleNode(e, child.id)} className="p-0.5 hover:bg-slate-200 dark:hover:bg-slate-600 rounded text-slate-400">
+                                {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                            </button>
+                        ) : (
+                            <div className="w-5" />
+                        )}
+                        <span className="truncate">{child.title}</span>
+                    </div>
+                    {hasChildren && isExpanded && renderSelectTree(child.id, level + 1)}
+                </div>
+            );
+        });
+    };
+
+    useEffect(() => {
+        if (directions.length > 0 && !selectedDirection) setSelectedDirection(directions[0].name);
     }, [directions, selectedDirection]);
 
     const openEditModal = (title: string, initialValue: string, onSave: (val: string) => void) => {
         setModalConfig({ isOpen: true, title, initialValue, isDelete: false, onSave });
     };
-
     const openDeleteModal = (initialValue: string, onSave: (val: string) => void) => {
         setModalConfig({ isOpen: true, title: 'Подтверждение удаления', initialValue, isDelete: true, onSave });
     };
-
     const closeModal = () => setModalConfig(prev => ({ ...prev, isOpen: false }));
+
+    const createGoalNote = (goal: Goal) => {
+        setNoteModalConfig({
+            isOpen: true,
+            title: `Заметка к цели "${goal.title}"`,
+            initialValue: '',
+            onSave: async (val: string) => {
+                if (val.trim()) {
+                    await db.notes.add({
+                        id: crypto.randomUUID(),
+                        title: goal.title,
+                        content: val.trim(),
+                        x: 50, y: 50,
+                        color: 'bg-blue-100 border-blue-300',
+                        directionId: goal.direction, 
+                        updatedAt: Date.now(),
+                    });
+                    syncData().catch(console.error);
+                }
+            }
+        });
+    };
 
     const addDirection = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!newDirectionName.trim()) return;
-        if (directions.some(d => d.name === newDirectionName.trim())) {
-            alert('Такое направление уже существует!');
-            return;
-        }
-        await db.directions.add({
-            id: crypto.randomUUID(),
-            name: newDirectionName.trim(),
-            icon: newDirectionIcon,
-            updatedAt: Date.now(),
-        });
-        setNewDirectionName('');
-        setIsAddingDirection(false);
-        syncData().catch(console.error);
+        if (directions.some(d => d.name === newDirectionName.trim())) { alert('Такое направление уже существует!'); return; }
+        await db.directions.add({ id: crypto.randomUUID(), name: newDirectionName.trim(), icon: newDirectionIcon, updatedAt: Date.now() });
+        setNewDirectionName(''); setIsAddingDirection(false); syncData().catch(console.error);
     };
 
     const editDirection = (direction: Direction) => {
@@ -76,9 +166,7 @@ export default function YearPage() {
             if (newName.trim() && newName !== direction.name) {
                 await db.directions.update(direction.id, { name: newName.trim(), updatedAt: Date.now() });
                 const goalsToUpdate = goals.filter(g => g.direction === direction.name);
-                for (const goal of goalsToUpdate) {
-                    await db.goals.update(goal.id, { direction: newName.trim(), updatedAt: Date.now() });
-                }
+                for (const goal of goalsToUpdate) await db.goals.update(goal.id, { direction: newName.trim(), updatedAt: Date.now() });
                 syncData().catch(console.error);
             }
         });
@@ -88,9 +176,7 @@ export default function YearPage() {
         openDeleteModal(`Все цели направления "${direction.name}"`, async () => {
             await db.directions.update(direction.id, { deletedAt: Date.now(), updatedAt: Date.now() });
             const goalsToDelete = goals.filter(g => g.direction === direction.name);
-            for (const goal of goalsToDelete) {
-                await db.goals.update(goal.id, { deletedAt: Date.now(), updatedAt: Date.now() });
-            }
+            for (const goal of goalsToDelete) await db.goals.update(goal.id, { deletedAt: Date.now(), updatedAt: Date.now() });
             syncData().catch(console.error);
         });
     };
@@ -100,28 +186,19 @@ export default function YearPage() {
         if (!newGoalTitle.trim() || !selectedDirection) return;
 
         await db.goals.add({
-            id: crypto.randomUUID(),
-            title: newGoalTitle.trim(),
-            year: currentYear,
-            direction: selectedDirection,
-            priority: newGoalPriority,
-            isDone: false,
-            parentId: parentId || undefined,
-            updatedAt: Date.now(),
+            id: crypto.randomUUID(), title: newGoalTitle.trim(), year: currentYear, direction: selectedDirection,
+            priority: newGoalPriority, isDone: false, parentId: parentId || undefined, updatedAt: Date.now(),
         });
 
         syncData().catch(console.error);
-        setNewGoalTitle('');
-        setParentId('');
+        setNewGoalTitle(''); setParentId('');
     };
 
     const toggleGoal = async (goal: Goal) => {
         await db.goals.update(goal.id, { isDone: !goal.isDone, updatedAt: Date.now() });
         if (!goal.isDone) {
             const subGoals = goals.filter(g => g.parentId === goal.id);
-            for (const sub of subGoals) {
-                await db.goals.update(sub.id, { isDone: true, updatedAt: Date.now() });
-            }
+            for (const sub of subGoals) await db.goals.update(sub.id, { isDone: true, updatedAt: Date.now() });
         }
         syncData().catch(console.error);
     };
@@ -139,9 +216,7 @@ export default function YearPage() {
         openDeleteModal(title, async () => {
             await db.goals.update(id, { deletedAt: Date.now(), updatedAt: Date.now() });
             const subGoals = goals.filter(g => g.parentId === id);
-            for (const sub of subGoals) {
-                await db.goals.update(sub.id, { parentId: undefined, updatedAt: Date.now() });
-            }
+            for (const sub of subGoals) await db.goals.update(sub.id, { parentId: undefined, updatedAt: Date.now() });
             syncData().catch(console.error);
         });
     };
@@ -150,118 +225,156 @@ export default function YearPage() {
         const children = goals.filter(g => g.parentId === parentGoal.id);
         const doneChildren = children.filter(c => c.isDone).length;
         const progress = children.length > 0 ? Math.round((doneChildren / children.length) * 100) : (parentGoal.isDone ? 100 : 0);
+        const isCollapsed = collapsedGoalIds.has(parentGoal.id);
 
         return (
-            <div key={parentGoal.id} className="w-full">
+            <motion.div 
+                key={parentGoal.id} 
+                initial={{ opacity: 0, y: 10 }} 
+                animate={{ opacity: 1, y: 0 }} 
+                transition={{ duration: 0.2 }}
+                className="w-full group"
+            >
                 <div
-                    className={`flex items-start gap-3 p-3 rounded-xl border transition-colors mb-2 ${parentGoal.isDone ? 'bg-slate-50 dark:bg-slate-800/50 border-transparent opacity-60' :
-                            parentGoal.priority === 'high' ? 'bg-white dark:bg-slate-800 border-2 border-red-500' :
-                                parentGoal.priority === 'med' ? 'bg-white dark:bg-slate-800 border-2 border-orange-500' :
-                                    'bg-white dark:bg-slate-800 border-2 border-emerald-500'
-                        }`}
-                    style={{ marginLeft: `${level * 16}px` }}
+                    className={`flex items-start gap-3 p-3 rounded-xl border-2 transition-all duration-200 mb-2 ${
+                        parentGoal.isDone ? 'bg-slate-50 dark:bg-slate-800/50 border-transparent opacity-60' :
+                        parentGoal.priority === 'high' ? 'bg-white dark:bg-slate-800 border-red-500 shadow-sm hover:shadow-red-100 dark:hover:shadow-red-900/20' :
+                        parentGoal.priority === 'med' ? 'bg-white dark:bg-slate-800 border-orange-500 shadow-sm hover:shadow-orange-100 dark:hover:shadow-orange-900/20' :
+                        'bg-white dark:bg-slate-800 border-emerald-500 shadow-sm hover:shadow-emerald-100 dark:hover:shadow-emerald-900/20'
+                    }`}
+                    style={{ marginLeft: `${level * 24}px` }}
                 >
-                    <div
-                        onClick={() => toggleGoal(parentGoal)}
-                        className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 cursor-pointer transition-colors ${parentGoal.isDone ? 'bg-indigo-500 border-indigo-500 text-white' : 'border-slate-300 dark:border-slate-600 hover:border-indigo-400'
-                            }`}
-                    >
-                        {parentGoal.isDone && <span className="text-xs">✓</span>}
-                    </div>
+                    {children.length > 0 ? (
+                        <button onClick={(e) => toggleCollapse(e, parentGoal.id)} className="mt-1 text-slate-400 hover:text-indigo-500 p-1 transition-colors">
+                            {isCollapsed ? <ChevronRight className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                        </button>
+                    ) : (
+                        <div className="w-7" />
+                    )}
+
+                    <button onClick={() => toggleGoal(parentGoal)} className="mt-0.5 flex-shrink-0 transition-transform hover:scale-110">
+                        {parentGoal.isDone ? (
+                            <CheckCircle2 className="w-6 h-6 text-indigo-500 fill-indigo-100 dark:fill-indigo-900/30" />
+                        ) : (
+                            <Circle className="w-6 h-6 text-slate-400 dark:text-slate-500 hover:text-indigo-500" />
+                        )}
+                    </button>
+
                     <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1">
-                            <div className={`w-1.5 h-6 rounded-full flex-shrink-0 ${parentGoal.priority === 'high' ? 'bg-red-500' :
-                                    parentGoal.priority === 'med' ? 'bg-orange-500' : 'bg-emerald-500'
-                                }`} />
-                            <div className={`font-medium text-sm sm:text-base ${parentGoal.isDone ? 'line-through text-slate-500 dark:text-slate-400' : 'text-slate-800 dark:text-slate-100'}`}>
+                            <div className={`w-2 h-6 rounded-full flex-shrink-0 ${parentGoal.priority === 'high' ? 'bg-red-500' : parentGoal.priority === 'med' ? 'bg-orange-500' : 'bg-emerald-500'}`} />
+                            <div className={`font-semibold text-sm sm:text-base ${parentGoal.isDone ? 'line-through text-slate-500 dark:text-slate-400' : 'text-slate-800 dark:text-slate-100'}`}>
                                 {parentGoal.title}
                             </div>
                         </div>
-
                         {children.length > 0 && (
                             <div className="mt-2 flex items-center gap-2 w-full">
-                                <div className="flex-1 h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+                                <div className="flex-1 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                                     <div className="h-full bg-indigo-500 transition-all duration-300" style={{ width: `${progress}%` }}></div>
                                 </div>
-                                <span className="text-xs text-slate-400 dark:text-slate-500 font-medium">{progress}%</span>
+                                <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">{progress}%</span>
                             </div>
                         )}
                     </div>
-                    <div className="flex gap-1">
+                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button onClick={(e) => { e.stopPropagation(); createGoalNote(parentGoal); }} className="text-slate-400 hover:text-blue-500 p-1" title="Добавить заметку">
+                            <FileText className="w-4 h-4" />
+                        </button>
                         <button onClick={(e) => { e.stopPropagation(); editGoal(parentGoal); }} className="text-slate-400 hover:text-indigo-500 p-1" title="Редактировать">✏️</button>
                         <button onClick={(e) => { e.stopPropagation(); deleteGoal(parentGoal.id, parentGoal.title); }} className="text-slate-400 hover:text-red-500 p-1" title="Удалить">🗑</button>
                     </div>
                 </div>
-                {children.map(child => renderGoalTree(child, level + 1))}
-            </div>
+                <AnimatePresence>
+                    {!isCollapsed && children.map(child => renderGoalTree(child, level + 1))}
+                </AnimatePresence>
+            </motion.div>
         );
     };
 
     return (
-        <div className="max-w-5xl mx-auto">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-                <div>
-                    <h1 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white transition-colors">Цели на {currentYear} год</h1>
-                    <p className="text-sm md:text-base text-slate-500 dark:text-slate-400 mt-1">Разбивайте большие цели на маленькие шаги</p>
-                </div>
-                <div className="sm:text-right bg-white dark:bg-slate-800 sm:bg-transparent sm:dark:bg-transparent p-4 sm:p-0 rounded-xl sm:rounded-none border sm:border-0 border-slate-200 dark:border-slate-700 transition-colors">
-                    <div className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Выполнено</div>
-                    <div className="text-xl sm:text-2xl font-bold text-indigo-600 dark:text-indigo-400">
-                        {goals.filter(g => g.isDone).length} <span className="text-slate-300 dark:text-slate-600">/</span> {goals.length}
-                    </div>
-                </div>
-            </div>
+        <div className="max-w-7xl mx-auto">
+            <PageHeader 
+                title={`Цели на ${currentYear} год`}
+                subtitle="Разбивайте большие цели на маленькие шаги"
+                rightContent={
+                    <>
+                        <div className="text-xs sm:text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Выполнено</div>
+                        <div className="text-xl sm:text-2xl font-extrabold text-indigo-600 dark:text-indigo-400">
+                            {goals.filter(g => g.isDone).length} <span className="text-slate-300 dark:text-slate-600">/</span> {goals.length}
+                        </div>
+                    </>
+                }
+            />
 
             {isAddingDirection ? (
-                <form onSubmit={addDirection} className="flex flex-col sm:flex-row gap-2 mb-6 bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
-                    <select
-                        value={newDirectionIcon}
-                        onChange={(e) => setNewDirectionIcon(e.target.value)}
-                        className="px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 text-sm"
-                    >
-                        {ICON_OPTIONS.map(opt => (
-                            <option key={opt.name} value={opt.name}>{opt.name}</option>
-                        ))}
+                <GlassCard className="flex flex-col sm:flex-row gap-2 mb-6 p-4 border-indigo-200 dark:border-indigo-800">
+                    <select value={newDirectionIcon} onChange={(e) => setNewDirectionIcon(e.target.value)} className="px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-sm font-medium">
+                        {ICON_OPTIONS.map(opt => <option key={opt.name} value={opt.name}>{opt.name}</option>)}
                     </select>
-                    <input type="text" value={newDirectionName} onChange={(e) => setNewDirectionName(e.target.value)} placeholder="Название направления" className="flex-1 px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-white" autoFocus />
-                    <button type="submit" className="px-6 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700">Создать</button>
-                    <button type="button" onClick={() => setIsAddingDirection(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl">Отмена</button>
-                </form>
+                    <input type="text" value={newDirectionName} onChange={(e) => setNewDirectionName(e.target.value)} placeholder="Название направления" className="flex-1 px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-medium" autoFocus />
+                    <button type="submit" onClick={addDirection} className="px-6 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 font-semibold shadow-md">Создать</button>
+                    <button type="button" onClick={() => setIsAddingDirection(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-medium">Отмена</button>
+                </GlassCard>
             ) : (
-                <button onClick={() => setIsAddingDirection(true)} className="mb-6 text-sm text-indigo-600 dark:text-indigo-400 font-medium hover:underline">
-                    + Добавить новое направление
-                </button>
+                <button onClick={() => setIsAddingDirection(true)} className="mb-6 text-sm text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">+ Добавить новое направление</button>
             )}
 
-            <form onSubmit={addGoal} className="flex flex-col gap-3 mb-10 bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
+            <GlassCard className="flex flex-col gap-3 mb-10 p-4 border-slate-300 dark:border-slate-700">
                 <div className="flex flex-col md:flex-row gap-3">
-                    <select value={selectedDirection} onChange={(e) => setSelectedDirection(e.target.value)} className="px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500/50 outline-none text-sm sm:text-base">
+                    <select value={selectedDirection} onChange={(e) => setSelectedDirection(e.target.value)} className="px-4 py-3 border-2 border-slate-200 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none text-sm sm:text-base">
                         {directions.map(dir => <option key={dir.id} value={dir.name}>{dir.name}</option>)}
                     </select>
-                    <input type="text" value={newGoalTitle} onChange={(e) => setNewGoalTitle(e.target.value)} placeholder="Название цели..." className="flex-1 px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 text-sm sm:text-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400" />
-                    <select value={newGoalPriority} onChange={(e) => setNewGoalPriority(e.target.value as any)} className="px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500/50 outline-none text-sm">
+                    <input type="text" value={newGoalTitle} onChange={(e) => setNewGoalTitle(e.target.value)} placeholder="Название цели..." className="flex-1 px-4 py-3 border-2 border-slate-200 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm sm:text-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400 font-medium" />
+                    <select value={newGoalPriority} onChange={(e) => setNewGoalPriority(e.target.value as any)} className="px-4 py-3 border-2 border-slate-200 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
                         <option value="low">Низкий</option>
                         <option value="med">Средний</option>
                         <option value="high">Высокий</option>
                     </select>
-                    <button type="submit" className="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 shadow-sm transition-colors text-sm sm:text-base">Добавить</button>
+                    <button onClick={addGoal} className="px-6 py-3 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 shadow-md transition-colors text-sm sm:text-base">Добавить</button>
                 </div>
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 mt-1">
-                    <span className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Сделать подцелью для:</span>
-                    <select value={parentId} onChange={(e) => setParentId(e.target.value)} className="px-3 py-1.5 border border-slate-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-sm text-slate-700 dark:text-slate-300 outline-none w-full sm:w-auto">
-                        <option value="">-- Нет (Главная цель) --</option>
-                        {goals.map(g => <option key={g.id} value={g.id}>{g.title}</option>)}
-                    </select>
+                    <span className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">Сделать подцелью для:</span>
+                    
+                    <div className="relative flex-1 sm:flex-none" ref={treeRef}>
+                        <button
+                            type="button"
+                            onClick={() => setIsTreeOpen(!isTreeOpen)}
+                            className="w-full sm:w-auto min-w-[200px] flex items-center justify-between px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-sm text-slate-700 dark:text-slate-300 outline-none text-left font-medium"
+                        >
+                            <span className="truncate pr-4">
+                                {parentId ? goals.find(g => g.id === parentId)?.title : '-- Нет (Главная цель) --'}
+                            </span>
+                            <ChevronDown className="w-4 h-4 ml-1 flex-shrink-0 text-slate-400" />
+                        </button>
+                        
+                        {isTreeOpen && (
+                            <div className="absolute top-full left-0 mt-1 w-[300px] max-h-60 overflow-y-auto bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl z-[100] py-1 dropdown-scrollbar">
+                                <div className="px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer text-sm text-slate-500 font-medium" onClick={() => { setParentId(''); setIsTreeOpen(false); }}>
+                                    -- Нет (Главная цель) --
+                                </div>
+                                {renderSelectTree(undefined)}
+                            </div>
+                        )}
+                    </div>
                 </div>
-            </form>
+            </GlassCard>
 
             {directions.length === 0 ? (
-                <div className="text-center py-20 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 border-dashed">
-                    <p className="text-slate-400 dark:text-slate-500 text-lg">Создайте первое направление, чтобы начать!</p>
-                </div>
+                <motion.div 
+                    initial={{ opacity: 0, scale: 0.95 }} 
+                    animate={{ opacity: 1, scale: 1 }} 
+                    className="flex flex-col items-center justify-center py-24 bg-white/40 dark:bg-slate-800/40 rounded-3xl border-2 border-slate-300 dark:border-slate-700 border-dashed bg-dots"
+                >
+                    <Folder className="w-16 h-16 text-slate-400 dark:text-slate-500 mb-4" />
+                    <h3 className="text-xl font-bold text-slate-700 dark:text-slate-200 mb-2">Здесь пока пусто</h3>
+                    <p className="text-slate-500 dark:text-slate-400 mb-6 text-center max-w-xs font-medium">Создайте первое направление, чтобы начать ставить цели и раскладывать их на шаги.</p>
+                    <button onClick={() => setIsAddingDirection(true)} className="px-6 py-2.5 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 transition-colors shadow-md">
+                        + Создать направление
+                    </button>
+                </motion.div>
             ) : (
-                <div className="space-y-8">
+                <div className="columns-1 lg:columns-2 gap-6 space-y-6">
                     {directions.map(direction => {
                         const priorityOrder: Record<string, number> = { high: 0, med: 1, low: 2 };
                         const dirGoals = goals
@@ -275,39 +388,56 @@ export default function YearPage() {
                         const doneDirGoals = dirGoals.filter(g => g.isDone).length;
                         const dirProgress = dirGoals.length > 0 ? Math.round((doneDirGoals / dirGoals.length) * 100) : 0;
                         const IconComponent = ICON_OPTIONS.find(o => o.name === direction.icon)?.icon || Folder;
+                        const gradientClass = DIRECTION_GRADIENTS[direction.icon || 'Folder'] || DIRECTION_GRADIENTS['Folder'];
 
                         return (
-                            <div key={direction.id} className="bg-slate-50/50 dark:bg-slate-900/50 p-4 sm:p-6 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 transition-colors">
-                                <div className="flex items-center justify-between mb-4">
+                            <motion.div 
+                                key={direction.id} 
+                                initial={{ opacity: 0, y: 20 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.3 }}
+                                className={`bg-gradient-to-br ${gradientClass} backdrop-blur-lg p-4 sm:p-6 rounded-2xl border-2 transition-all shadow-lg hover:shadow-xl break-inside-avoid`}
+                            >
+                                <div className="flex items-center justify-between mb-4 group">
                                     <div className="flex-1">
-                                        <h2 className="text-lg sm:text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                                        <h2 className="text-lg sm:text-xl font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
                                             <IconComponent className="w-5 h-5 text-indigo-500" />
                                             {direction.name}
                                         </h2>
                                         <div className="mt-2 flex items-center gap-2 w-full">
-                                            <div className="flex-1 h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                                                <div className="h-full bg-indigo-500 transition-all duration-300" style={{ width: `${dirProgress}%` }}></div>
+                                            <div className="flex-1 h-2 bg-white/50 dark:bg-slate-700/50 rounded-full overflow-hidden border border-slate-200 dark:border-slate-600">
+                                                <div className="h-full bg-indigo-500 transition-all duration-500" style={{ width: `${dirProgress}%` }}></div>
                                             </div>
-                                            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">{dirProgress}%</span>
+                                            <span className="text-xs text-slate-700 dark:text-slate-300 font-bold">{dirProgress}%</span>
                                         </div>
                                     </div>
-                                    <div className="flex gap-2 ml-4">
-                                        <button onClick={() => editDirection(direction)} className="text-slate-400 hover:text-indigo-500 p-1" title="Переименовать">✏️</button>
-                                        <button onClick={() => deleteDirection(direction)} className="text-slate-400 hover:text-red-500 p-1" title="Удалить направление">🗑</button>
+                                    <div className="flex gap-1 ml-4 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <button onClick={() => editDirection(direction)} className="text-slate-500 hover:text-indigo-600 p-1 bg-white/50 dark:bg-slate-800/50 rounded-lg shadow-sm" title="Переименовать">✏️</button>
+                                        <button onClick={() => deleteDirection(direction)} className="text-slate-500 hover:text-red-600 p-1 bg-white/50 dark:bg-slate-800/50 rounded-lg shadow-sm" title="Удалить направление">🗑</button>
                                     </div>
                                 </div>
-                                <div className="space-y-1">
+                                <div className="space-y-2">
                                     {dirGoals.length === 0 ? (
-                                        <p className="text-sm text-slate-400 dark:text-slate-500 italic py-2">В этом направлении пока нет целей. Добавьте первую!</p>
+                                        <p className="text-sm text-slate-500 dark:text-slate-400 italic py-2 font-medium">В этом направлении пока нет целей. Добавьте первую!</p>
                                     ) : (
                                         dirGoals.map(goal => renderGoalTree(goal))
                                     )}
                                 </div>
-                            </div>
+                            </motion.div>
                         );
                     })}
                 </div>
             )}
+
+            {/* Модалки */}
+            <EditModal 
+                isOpen={noteModalConfig.isOpen}
+                title={noteModalConfig.title}
+                initialValue={noteModalConfig.initialValue}
+                isDelete={false}
+                onSave={noteModalConfig.onSave}
+                onClose={() => setNoteModalConfig(prev => ({ ...prev, isOpen: false }))}
+            />
 
             <EditModal isOpen={modalConfig.isOpen} title={modalConfig.title} initialValue={modalConfig.initialValue} isDelete={modalConfig.isDelete} onSave={modalConfig.onSave} onClose={closeModal} />
         </div>

@@ -8,14 +8,16 @@ export default function PomodoroModal() {
         setShowCompletionModal,
         activeTaskId,
         setActiveTaskId,
-        stopBell // <--- ИМПОРТИРУЕМ
+        stopBell
     } = useTimerStore();
 
     if (!showCompletionModal || !activeTaskId) return null;
 
     const handleComplete = async (isDone: boolean) => {
-        stopBell(); // <--- ОСТАНАВЛИВАЕМ ЗВУК
+        stopBell();
         if (isDone) {
+            // Помидор уже засчитан в timerStore.ts -> tick()
+            // Здесь мы просто закрываем задачу
             await updateTask(activeTaskId, { isDone: true });
             syncData().catch(console.error);
         }

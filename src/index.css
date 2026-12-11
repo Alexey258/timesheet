@@ -8,6 +8,59 @@ body,
   height: 100%;
 }
 
+/* Светлая тема: глубокий прохладный фон */
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
+  background-image:
+    radial-gradient(at 0% 0%, hsla(220, 40%, 95%, 1) 0, transparent 50%),
+    radial-gradient(at 100% 0%, hsla(280, 30%, 92%, 1) 0, transparent 50%);
+  background-color: #f8fafc;
+  background-attachment: fixed;
+}
+
+/* Темная тема: глубокий космос */
+.dark body {
+  @apply bg-slate-950 text-slate-100;
+  background-image:
+    radial-gradient(at 0% 0%, hsla(253, 30%, 15%, 1) 0, transparent 50%),
+    radial-gradient(at 100% 0%, hsla(280, 40%, 12%, 1) 0, transparent 50%);
+}
+
+.bg-dots {
+  background-image: radial-gradient(rgba(156, 163, 175, 0.4) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.dark .bg-dots {
+  background-image: radial-gradient(rgba(71, 85, 105, 0.6) 1px, transparent 1px);
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(156, 163, 175, 0.5);
+  border-radius: 10px;
+}
+
+.dropdown-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.dropdown-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dropdown-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(156, 163, 175, 0.3);
+  border-radius: 10px;
+}
+
+.dropdown-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(156, 163, 175, 0.5);
 }

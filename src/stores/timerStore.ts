@@ -102,7 +102,6 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         }
     }),
 
-    // ИСПРАВЛЕНО: Сразу сбрасываем activeTaskId
     stopTimer: () => set((state) => {
         const currentStartedAt = state.startedAt;
         const currentTaskId = state.activeTaskId;
@@ -110,7 +109,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         const newState = { 
             isRunning: false, 
             startedAt: null,
-            activeTaskId: undefined, // СБРАСЫВАЕМ СРАЗУ
+            activeTaskId: undefined,
             timeLeft: state.mode === 'work' ? state.workDurationSec : state.breakDurationSec
         };
         

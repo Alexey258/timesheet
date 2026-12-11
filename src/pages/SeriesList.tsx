@@ -1,6 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type RecurringSeries } from '../db/schema';
 import { syncData } from '../sync/syncEngine';
+import { GlassCard } from '../components/GlassCard';
+import { PageHeader } from '../components/PageHeader';
 
 export default function SeriesList() {
     const seriesList = useLiveQuery(
@@ -10,41 +12,37 @@ export default function SeriesList() {
     const deleteSeries = async (id: string) => {
         if (confirm('Удалить всю серию? Все её задачи исчезнут.')) {
             await db.recurringSeries.update(id, { deletedAt: Date.now(), updatedAt: Date.now() });
-
-            // Удаляем все сгенерированные задачи этой серии
             const tasksToDelete = await db.tasks.where('seriesId').equals(id).toArray();
             for (const t of tasksToDelete) {
                 await db.tasks.update(t.id, { deletedAt: Date.now(), updatedAt: Date.now() });
             }
-
             syncData().catch(console.error);
         }
     };
 
     return (
         <div className="max-w-4xl mx-auto">
-            <h1 className="text-2xl font-bold text-slate-900 mb-6">Повторяющиеся задачи</h1>
+            <PageHeader title="Повторяющиеся задачи" subtitle="Управляйте своими рутинными задачами" />
 
             {seriesList.length === 0 ? (
-                <p className="text-slate-500">У вас пока нет рутинных задач.</p>
+                <div className="text-center py-20 bg-white/40 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-700 border-dashed bg-dots">
+                    <p className="text-slate-400 dark:text-slate-500 text-lg">У вас пока нет рутинных задач.</p>
+                </div>
             ) : (
                 <div className="space-y-3">
                     {seriesList.map((series: RecurringSeries) => (
-                        <div key={series.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+                        <GlassCard key={series.id} className="p-4 flex items-center justify-between">
                             <div>
-                                <h3 className="font-medium text-slate-800">{series.title}</h3>
-                                <p className="text-xs text-slate-500 mt-1">
+                                <h3 className="font-medium text-slate-800 dark:text-white">{series.title}</h3>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                                     {series.rule === 'daily' ? 'Каждый день' : 'Каждую неделю (Пн)'}
                                     {' • '} Приоритет: {series.priority}
                                 </p>
                             </div>
-                            <button
-                                onClick={() => deleteSeries(series.id)}
-                                className="text-red-500 hover:text-red-700 text-sm font-medium"
-                            >
+                            <button onClick={() => deleteSeries(series.id)} className="text-red-500 hover:text-red-700 text-sm font-medium transition-colors">
                                 Удалить серию
                             </button>
-                        </div>
+                        </GlassCard>
                     ))}
                 </div>
             )}

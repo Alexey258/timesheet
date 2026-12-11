@@ -8,6 +8,7 @@ import { supabase } from '../sync/supabaseClient';
 import EditModal from '../components/EditModal';
 import TaskEditModal from '../components/TaskEditModal';
 import { TaskList } from '../components/TaskList';
+import { PageHeader } from '../components/PageHeader';
 
 const EMOJI_LIST = ['🔥', '🚀', '💡', '📚', '💻', '💪', '🎯', '📝', '☕️', '🧘', '🛠', '✅', '⚠️', '❤️', '👍', '🏆', '😀', '😎', '🤔', '😴', '🥳', '🤯', '😤', '🍎', '🍕', '🏃', '🏋️', '🚴'];
 
@@ -16,11 +17,13 @@ export default function TodayPage() {
     const [newTitle, setNewTitle] = useState('');
     const [newNotes, setNewNotes] = useState('');
     const [priority, setPriority] = useState<'low' | 'med' | 'high'>('med');
+    const [pomodoroPlan, setPomodoroPlan] = useState<number>(1);
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [isUploading, setIsUploading] = useState(false);
     const [showEmoji, setShowEmoji] = useState(false);
     const [viewingImage, setViewingImage] = useState<string | null>(null);
 
+    // Состояние для модалки редактирования
     const [editingTask, setEditingTask] = useState<Task | null>(null);
 
     const [modalConfig, setModalConfig] = useState({
@@ -28,7 +31,7 @@ export default function TodayPage() {
         title: '',
         initialValue: '',
         isDelete: false,
-        onSave: (_val: string) => { }, // ИСПРАВЛЕНО: _val вместо val
+        onSave: (_val: string) => { },
     });
 
     const { setActiveTaskId, toggleTimer, isRunning, activeTaskId, stopTimer } = useTimerStore();
@@ -108,7 +111,7 @@ export default function TodayPage() {
             importance: 'med',
             isFocus: false,
             pomodoroDone: 0,
-            pomodoroPlan: 1,
+            pomodoroPlan: pomodoroPlan,
             imageUrl: imageUrl,
         });
 
@@ -130,6 +133,7 @@ export default function TodayPage() {
         setNewTitle('');
         setNewNotes('');
         setPriority('med');
+        setPomodoroPlan(1);
         setImageFile(null);
         setShowEmoji(false);
         const fileInput = document.getElementById('file-upload') as HTMLInputElement;
@@ -174,28 +178,28 @@ export default function TodayPage() {
     };
 
     return (
-        <div className="max-w-3xl mx-auto">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
-                <h1 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">
-                    {dateOptions.find(o => o.value === selectedDate)?.label || selectedDate}
-                </h1>
-                <div className="flex bg-slate-200 dark:bg-slate-800 p-1 rounded-xl transition-colors">
-                    {dateOptions.map(option => (
-                        <button
-                            key={option.value}
-                            onClick={() => setSelectedDate(option.value)}
-                            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${selectedDate === option.value
+        <div className="max-w-5xl mx-auto">
+            <PageHeader
+                title={dateOptions.find(o => o.value === selectedDate)?.label || selectedDate}
+                rightContent={
+                    <div className="flex bg-slate-200/50 dark:bg-slate-800/50 p-1 rounded-xl transition-colors backdrop-blur-md">
+                        {dateOptions.map(option => (
+                            <button
+                                key={option.value}
+                                onClick={() => setSelectedDate(option.value)}
+                                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${selectedDate === option.value
                                     ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white'
                                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                                }`}
-                        >
-                            {option.label}
-                        </button>
-                    ))}
-                </div>
-            </div>
+                                    }`}
+                            >
+                                {option.label}
+                            </button>
+                        ))}
+                    </div>
+                }
+            />
 
-            <form onSubmit={addTask} className="flex flex-col gap-3 mb-14 bg-white/80 dark:bg-slate-800/80 backdrop-blur-md p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
+            <form onSubmit={addTask} className="flex flex-col gap-3 mb-10 bg-white/80 dark:bg-slate-800/80 backdrop-blur-md p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
                 <div className="flex flex-col sm:flex-row gap-3">
                     <div className="relative flex-1 flex w-full" ref={emojiPickerRef}>
                         <input type="text" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Что нужно сделать?" className="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 pr-10 text-base sm:text-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500" />
@@ -213,11 +217,23 @@ export default function TodayPage() {
                     </div>
 
                     <div className="flex flex-col sm:flex-row gap-2">
-                        <select value={priority} onChange={(e) => setPriority(e.target.value as any)} className="px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500/50 outline-none text-sm sm:text-base w-full sm:w-36">
+                        <select value={priority} onChange={(e) => setPriority(e.target.value as any)} className="px-3 py-3 border border-slate-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500/50 outline-none text-sm sm:text-base w-full sm:w-28">
                             <option value="low">Низкий</option>
                             <option value="med">Средний</option>
                             <option value="high">Высокий</option>
                         </select>
+
+                        <select value={pomodoroPlan} onChange={(e) => setPomodoroPlan(Number(e.target.value))} className="px-3 py-3 border border-slate-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500/50 outline-none text-sm sm:text-base w-full sm:w-36">
+                            <option value={0}>Без таймера</option>
+                            <option value={1}>1 🍅</option>
+                            <option value={2}>2 🍅</option>
+                            <option value={3}>3 🍅</option>
+                            <option value={4}>4 🍅</option>
+                            <option value={5}>5 🍅</option>
+                            <option value={6}>6 🍅</option>
+                            <option value={8}>8 🍅</option>
+                        </select>
+
                         <button type="submit" disabled={isUploading} className="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 disabled:bg-indigo-400 shadow-sm transition-colors whitespace-nowrap text-sm sm:text-base w-full sm:w-auto">
                             {isUploading ? 'Загрузка...' : 'Добавить'}
                         </button>
@@ -239,23 +255,26 @@ export default function TodayPage() {
             </form>
 
             {tasks.length === 0 ? (
-                <div className="text-center py-20 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 border-dashed transition-colors">
+                <div className="text-center py-20 bg-white/50 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700 border-dashed transition-colors bg-dots">
                     <p className="text-slate-400 dark:text-slate-500 text-lg">На этот день задач нет. Самое время отдохнуть! ☕️</p>
                 </div>
             ) : (
-                <TaskList
-                    focusTasks={focusTasks}
-                    otherTasks={otherTasks}
-                    allNotes={allNotes}
-                    activeTaskId={activeTaskId}
-                    isRunning={isRunning}
-                    toggleTask={toggleTask}
-                    toggleFocus={toggleFocus}
-                    startPomodoro={startPomodoro}
-                    setEditingTask={setEditingTask}
-                    deleteTask={deleteTask}
-                    setViewingImage={setViewingImage}
-                />
+                // Оборачиваем TaskList в контейнер, чтобы клики по задачам открывали модалку
+                <div onClick={() => { }}>
+                    <TaskList
+                        focusTasks={focusTasks}
+                        otherTasks={otherTasks}
+                        allNotes={allNotes}
+                        activeTaskId={activeTaskId}
+                        isRunning={isRunning}
+                        toggleTask={toggleTask}
+                        toggleFocus={toggleFocus}
+                        startPomodoro={startPomodoro}
+                        setEditingTask={setEditingTask} // <--- ПЕРЕДАЕМ ФУНКЦИЮ ДЛЯ ОТКРЫТИЯ МОДАЛКИ
+                        deleteTask={deleteTask}
+                        setViewingImage={setViewingImage}
+                    />
+                </div>
             )}
 
             {viewingImage && (
@@ -267,6 +286,7 @@ export default function TodayPage() {
 
             <EditModal isOpen={modalConfig.isOpen} title={modalConfig.title} initialValue={modalConfig.initialValue} isDelete={modalConfig.isDelete} onSave={modalConfig.onSave} onClose={closeModal} />
 
+            {/* МОДАЛКА РЕДАКТИРОВАНИЯ */}
             <TaskEditModal
                 task={editingTask}
                 isOpen={!!editingTask}

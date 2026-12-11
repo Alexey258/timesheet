@@ -1,0 +1,33 @@
+name: Push Reminders Cron
+
+on:
+  schedule:
+    # Каждые 15 минут (UTC)
+    - cron: '*/15 * * * *'
+    # Утренняя сводка 9:00 МСК = 6:00 UTC
+    - cron: '0 6 * * *'
+    # Вечерняя сводка 18:00 МСК = 15:00 UTC
+    - cron: '0 15 * * *'
+  workflow_dispatch:  # Ручной запуск из GitHub UI
+
+jobs:
+  send-reminders:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send reminders
+        run: |
+          curl -X POST 'https://nresickwegpavjqyutst.supabase.co/functions/v1/send-reminders' \
+            -H 'Content-Type: application/json' \
+            -H 'Authorization: Bearer ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}' \
+            -d '{}'
+
+  send-push:
+    runs-on: ubuntu-latest
+    if: github.event.schedule == '0 6 * * *' || github.event.schedule == '0 15 * * *'
+    steps:
+      - name: Send morning/evening push
+        run: |
+          curl -X POST 'https://nresickwegpavjqyutst.supabase.co/functions/v1/send-push' \
+            -H 'Content-Type: application/json' \
+            -H 'Authorization: Bearer ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}' \
+            -d '{}'
