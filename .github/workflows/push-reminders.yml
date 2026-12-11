@@ -2,13 +2,10 @@ name: Push Reminders Cron
 
 on:
   schedule:
-    # Каждые 15 минут (UTC)
     - cron: '*/15 * * * *'
-    # Утренняя сводка 9:00 МСК = 6:00 UTC
     - cron: '0 6 * * *'
-    # Вечерняя сводка 18:00 МСК = 15:00 UTC
     - cron: '0 15 * * *'
-  workflow_dispatch:  # Ручной запуск из GitHub UI
+  workflow_dispatch:
 
 jobs:
   send-reminders:
