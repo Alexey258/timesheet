@@ -50,7 +50,7 @@ export interface Task extends BaseEntity {
     seriesId?: string;
     isOccurrenceCancelled?: boolean;
     emoji?: string;
-    imageUrl?: string;
+    imageUrls?: string[]; // <--- МАССИВ ФОТО
     notes?: string;
 }
 
@@ -58,6 +58,7 @@ export interface PomodoroSession extends BaseEntity {
     taskId?: string;
     durationMin: number;
     completedAt: string;
+    date?: string; // <--- ДОБАВЛЕНО ДЛЯ СТАТИСТИКИ
 }
 
 export interface Event extends BaseEntity {
@@ -73,11 +74,11 @@ export interface Note extends BaseEntity {
     x: number;
     y: number;
     color: string;
-    width?: number;       // Ширина стикера
-    height?: number;      // Высота стикера
-    taskId?: string;      // Привязка к задаче
-    eventId?: string;     // <--- НОВОЕ: Привязка к событию
-    directionId?: string; // <--- НОВОЕ: Привязка к направлению (Год)
+    width?: number;
+    height?: number;
+    taskId?: string;
+    eventId?: string;
+    directionId?: string;
 }
 
 export interface SyncQueueItem {
@@ -137,7 +138,6 @@ class TimeSheetDB extends Dexie {
             directions: 'id, deletedAt',
         });
 
-        // ВЕРСИЯ 13: Добавляем индексы для новых полей в notes
         this.version(13).stores({
             tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
             goals: 'id, year, direction, deletedAt',
@@ -146,7 +146,19 @@ class TimeSheetDB extends Dexie {
             sessions: 'id, taskId, completedAt, deletedAt',
             syncQueue: '++id, tableName, recordId',
             events: 'id, date, deletedAt',
-            notes: 'id, deletedAt, taskId, eventId, directionId', // <--- ОБНОВЛЕНО
+            notes: 'id, deletedAt, taskId, eventId, directionId',
+            directions: 'id, deletedAt',
+        });
+
+        this.version(14).stores({
+            tasks: 'id, date, isDone, priority, monthPlanId, seriesId, deletedAt, [date+seriesId]',
+            goals: 'id, year, direction, deletedAt',
+            monthPlans: 'id, month, goalId, deletedAt',
+            recurringSeries: 'id, startDate, deletedAt',
+            sessions: 'id, taskId, completedAt, deletedAt, date',
+            syncQueue: '++id, tableName, recordId',
+            events: 'id, date, deletedAt',
+            notes: 'id, deletedAt, taskId, eventId, directionId',
             directions: 'id, deletedAt',
         });
     }

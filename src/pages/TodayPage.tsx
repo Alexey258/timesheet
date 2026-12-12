@@ -112,7 +112,7 @@ export default function TodayPage() {
             isFocus: false,
             pomodoroDone: 0,
             pomodoroPlan: pomodoroPlan,
-            imageUrl: imageUrl,
+            imageUrls: imageUrl ? [imageUrl] : [], // <--- ТЕПЕРЬ МАССИВ
         });
 
         if (newNotes.trim()) {
@@ -259,7 +259,6 @@ export default function TodayPage() {
                     <p className="text-slate-400 dark:text-slate-500 text-lg">На этот день задач нет. Самое время отдохнуть! ☕️</p>
                 </div>
             ) : (
-                // Оборачиваем TaskList в контейнер, чтобы клики по задачам открывали модалку
                 <div onClick={() => { }}>
                     <TaskList
                         focusTasks={focusTasks}
@@ -270,7 +269,7 @@ export default function TodayPage() {
                         toggleTask={toggleTask}
                         toggleFocus={toggleFocus}
                         startPomodoro={startPomodoro}
-                        setEditingTask={setEditingTask} // <--- ПЕРЕДАЕМ ФУНКЦИЮ ДЛЯ ОТКРЫТИЯ МОДАЛКИ
+                        setEditingTask={setEditingTask}
                         deleteTask={deleteTask}
                         setViewingImage={setViewingImage}
                     />
@@ -286,7 +285,6 @@ export default function TodayPage() {
 
             <EditModal isOpen={modalConfig.isOpen} title={modalConfig.title} initialValue={modalConfig.initialValue} isDelete={modalConfig.isDelete} onSave={modalConfig.onSave} onClose={closeModal} />
 
-            {/* МОДАЛКА РЕДАКТИРОВАНИЯ */}
             <TaskEditModal
                 task={editingTask}
                 isOpen={!!editingTask}

@@ -44,6 +44,9 @@ const TaskCard = ({
         ? Math.min(100, (task.pomodoroDone / task.pomodoroPlan) * 100)
         : 0;
 
+    // Берем первое фото из массива
+    const firstImage = task.imageUrls && task.imageUrls.length > 0 ? task.imageUrls[0] : null;
+
     return (
         <motion.div
             initial={{ opacity: 0, y: 10 }}
@@ -56,8 +59,8 @@ const TaskCard = ({
 
                 <div className="flex items-start gap-4 flex-1 cursor-pointer" onClick={() => toggleTask(task)}>
                     <div className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 transition-colors ${task.isDone
-                            ? 'bg-indigo-600 border-indigo-600 text-white'
-                            : 'border-slate-300 hover:border-indigo-500 dark:border-slate-600'
+                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                        : 'border-slate-300 hover:border-indigo-500 dark:border-slate-600'
                         }`}>
                         {task.isDone && <Check className="w-3.5 h-3.5" />}
                     </div>
@@ -108,8 +111,8 @@ const TaskCard = ({
                     <button
                         onClick={() => startPomodoro(task)}
                         className={`flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm rounded-lg font-medium transition-colors ${activeTaskId === task.id && isRunning
-                                ? 'bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400 shadow-inner'
-                                : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-300 dark:hover:bg-indigo-900/50'
+                            ? 'bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400 shadow-inner'
+                            : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-300 dark:hover:bg-indigo-900/50'
                             }`}
                     >
                         {activeTaskId === task.id && isRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -125,11 +128,17 @@ const TaskCard = ({
                 </div>
             )}
 
-            {task.imageUrl && (
-                <div className="mt-4">
-                    <div onClick={() => setViewingImage(task.imageUrl!)} className="inline-block group/img cursor-zoom-in">
-                        <img src={task.imageUrl} alt="Фото" className="max-h-40 rounded-lg border border-slate-200 dark:border-slate-600 object-cover group-hover/img:opacity-90 transition-opacity" />
+            {/* ОТОБРАЖЕНИЕ ПЕРВОГО ФОТО ИЗ МАССИВА */}
+            {firstImage && (
+                <div className="mt-4 relative">
+                    <div onClick={() => setViewingImage(firstImage)} className="inline-block group/img cursor-zoom-in">
+                        <img src={firstImage} alt="Фото" className="max-h-40 rounded-lg border border-slate-200 dark:border-slate-600 object-cover group-hover/img:opacity-90 transition-opacity" />
                     </div>
+                    {task.imageUrls && task.imageUrls.length > 1 && (
+                        <div className="absolute bottom-2 right-2 bg-black/60 text-white text-xs px-2 py-1 rounded-md backdrop-blur-sm">
+                            +{task.imageUrls.length - 1} фото
+                        </div>
+                    )}
                 </div>
             )}
         </motion.div>

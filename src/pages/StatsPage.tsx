@@ -12,8 +12,6 @@ type ChartType = 'bar' | 'line';
 export default function StatsPage() {
     const [period, setPeriod] = useState<Period>('day');
     const [chartType, setChartType] = useState<ChartType>('bar');
-
-    // Состояние для выбранного дня (для детализации)
     const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
 
     const allSessions = useLiveQuery(() => db.sessions.filter(s => !s.deletedAt).toArray()) || [];
@@ -57,9 +55,9 @@ export default function StatsPage() {
 
         return {
             name: label,
-            dateStr: dateStr, // Сохраняем реальную дату для клика
+            dateStr: dateStr,
             помидоры: daySessions.length,
-            задачи: dayTasks.filter(t => t.isDone).length, // Считаем только выполненные
+            задачи: new Set(daySessions.map(s => s.taskId).filter(Boolean)).size,
             минуты: daySessions.reduce((sum, s) => sum + s.durationMin, 0)
         };
     });
@@ -69,33 +67,28 @@ export default function StatsPage() {
     const totalMinutes = data.reduce((sum, d) => sum + d.минуты, 0);
     const totalTimeDisplay = totalMinutes < 60 ? `${totalMinutes} мин` : `${(totalMinutes / 60).toFixed(1)} ч`;
 
-    // Получаем список задач для выбранного дня
     const getSelectedDayDetails = () => {
         if (!selectedDateStr) return null;
 
-        // Фильтруем сессии за этот день
         const daySessions = allSessions.filter(s => s.completedAt?.startsWith(selectedDateStr));
-
-        // Группируем время по задачам
         const taskTimeMap: Record<string, number> = {};
+
         daySessions.forEach(s => {
             if (s.taskId) {
                 taskTimeMap[s.taskId] = (taskTimeMap[s.taskId] || 0) + s.durationMin;
             }
         });
 
-        // Находим выполненные задачи за этот день
-        const dayTasks = allTasks.filter(t => t.date === selectedDateStr && t.isDone);
+        const dayTasks = allTasks.filter(t => t.date === selectedDateStr || taskTimeMap[t.id]);
 
         return dayTasks.map(task => ({
             ...task,
             timeSpent: taskTimeMap[task.id] || task.totalTimeMin || 0
-        }));
+        })).filter(t => t.timeSpent > 0 || t.isDone);
     };
 
     const selectedDayTasks = getSelectedDayDetails();
 
-    // Кастомный тултип для графика
     const CustomTooltip = ({ active, payload }: any) => {
         if (active && payload && payload.length) {
             const data = payload[0].payload;
@@ -212,7 +205,6 @@ export default function StatsPage() {
                 </div>
             </GlassCard>
 
-            {/* СПИСОК ЗАДАЧ ЗА ВЫБРАННЫЙ ДЕНЬ */}
             {selectedDateStr && (
                 <GlassCard className="p-6 animate-in slide-in-from-bottom-4 fade-in duration-300">
                     <div className="flex items-center justify-between mb-4">
@@ -230,8 +222,8 @@ export default function StatsPage() {
                             {selectedDayTasks.map(task => (
                                 <div key={task.id} className="flex items-center justify-between p-3 bg-white/50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
                                     <div className="flex items-center gap-3">
-                                        <CheckCircle2 className="w-5 h-5 text-emerald-500" />
-                                        <span className="font-medium text-slate-700 dark:text-slate-200 line-through decoration-slate-300 dark:decoration-slate-600">
+                                        <CheckCircle2 className={`w-5 h-5 ${task.isDone ? 'text-emerald-500' : 'text-slate-300'}`} />
+                                        <span className={`font-medium ${task.isDone ? 'line-through text-slate-500' : 'text-slate-700 dark:text-slate-200'}`}>
                                             {task.title}
                                         </span>
                                     </div>

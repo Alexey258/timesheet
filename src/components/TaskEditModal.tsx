@@ -2,79 +2,67 @@ import { useState, useEffect, useRef } from 'react';
 import { db, type Task } from '../db/schema';
 import { updateTask } from '../db/dbHelpers';
 import { syncData } from '../sync/syncEngine';
+import { supabase } from '../sync/supabaseClient';
 import { GlassCard } from './GlassCard';
-import { AlertTriangle, Trash2 } from 'lucide-react';
+import { AlertTriangle, Trash2, Upload, X } from 'lucide-react';
 
 interface TaskEditModalProps {
     task: Task | null;
     isOpen: boolean;
     onClose: () => void;
-    onDelete?: () => void; // Опциональный проп для удаления
+    onDelete?: () => void;
 }
 
 export default function TaskEditModal({ task, isOpen, onClose, onDelete }: TaskEditModalProps) {
     const [title, setTitle] = useState('');
     const [notes, setNotes] = useState('');
     const [pomodoroPlan, setPomodoroPlan] = useState(1);
-    const [showConfirm, setShowConfirm] = useState(false);
+    const [priority, setPriority] = useState<'low' | 'med' | 'high'>('med');
+    const [imageUrls, setImageUrls] = useState<string[]>([]);
+    const [isUploading, setIsUploading] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-
-    const [initialTitle, setInitialTitle] = useState('');
-    const [initialNotes, setInitialNotes] = useState('');
-    const [initialPlan, setInitialPlan] = useState(1);
-
-    const modalRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         if (task) {
             setTitle(task.title);
             setPomodoroPlan(task.pomodoroPlan ?? 1);
-            db.notes.where('taskId').equals(task.id).first().then(note => {
-                const n = note?.content || '';
-                setNotes(n);
-                setInitialNotes(n);
-            });
-            setInitialTitle(task.title);
-            setInitialPlan(task.pomodoroPlan ?? 1);
-            setShowConfirm(false);
+            setPriority(task.priority || 'med');
+            setImageUrls(task.imageUrls || []);
+            db.notes.where('taskId').equals(task.id).first().then(note => setNotes(note?.content || ''));
             setShowDeleteConfirm(false);
         }
     }, [task]);
 
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            if (modalRef.current && !modalRef.current.contains(event.target as Node)) {
-                attemptClose();
-            }
-        };
-        if (isOpen) {
-            document.addEventListener("mousedown", handleClickOutside);
-        }
-        return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, [isOpen, title, notes, pomodoroPlan]);
+    if (!isOpen || !task) return null;
 
-    const attemptClose = () => {
-        const hasChanges = title !== initialTitle || notes !== initialNotes || pomodoroPlan !== initialPlan;
-        if (hasChanges) {
-            setShowConfirm(true);
-        } else {
-            onClose();
+    const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setIsUploading(true);
+        try {
+            const fileExt = file.name.split('.').pop();
+            const fileName = `${Date.now()}.${fileExt}`;
+            const { error } = await supabase.storage.from('task-images').upload(fileName, file);
+            if (error) throw error;
+            const { data } = supabase.storage.from('task-images').getPublicUrl(fileName);
+            setImageUrls(prev => [...prev, data.publicUrl]);
+        } catch (err) {
+            alert("Ошибка загрузки фото");
+        } finally {
+            setIsUploading(false);
         }
     };
 
-    if (!isOpen || !task) return null;
-
     const handleSave = async () => {
-        await updateTask(task.id, { title, pomodoroPlan });
+        await updateTask(task.id, { title, pomodoroPlan, priority, imageUrls });
 
         const existingNote = await db.notes.where('taskId').equals(task.id).first();
         if (existingNote) {
             await db.notes.update(existingNote.id, { content: notes, updatedAt: Date.now() });
         } else if (notes.trim()) {
             await db.notes.add({
-                id: crypto.randomUUID(), title: title, content: notes,
-                x: Math.round(Math.random() * 400), y: Math.round(Math.random() * 400),
-                color: 'bg-yellow-100 border-yellow-300 dark:bg-yellow-900/40 dark:border-yellow-700',
+                id: crypto.randomUUID(), title, content: notes,
+                x: 50, y: 50, color: 'bg-yellow-100 border-yellow-300',
                 taskId: task.id, updatedAt: Date.now(),
             });
         }
@@ -84,29 +72,17 @@ export default function TaskEditModal({ task, isOpen, onClose, onDelete }: TaskE
 
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-            {/* Окно подтверждения закрытия */}
-            {showConfirm ? (
-                <GlassCard className="max-w-sm w-full p-6 text-center animate-in zoom-in-95">
-                    <AlertTriangle className="w-12 h-12 text-amber-500 mx-auto mb-4" />
-                    <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Закрыть без сохранения?</h3>
-                    <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">Вы изменили данные. Если закроете сейчас, изменения потеряются.</p>
-                    <div className="flex gap-3">
-                        <button onClick={() => setShowConfirm(false)} className="flex-1 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl font-medium hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">Отмена</button>
-                        <button onClick={onClose} className="flex-1 py-2 bg-red-600 text-white rounded-xl font-medium hover:bg-red-700 transition-colors">Закрыть</button>
-                    </div>
-                </GlassCard>
-            ) : showDeleteConfirm ? (
+            {showDeleteConfirm ? (
                 <GlassCard className="max-w-sm w-full p-6 text-center animate-in zoom-in-95">
                     <Trash2 className="w-12 h-12 text-red-500 mx-auto mb-4" />
                     <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Удалить задачу?</h3>
-                    <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">Это действие нельзя отменить.</p>
-                    <div className="flex gap-3">
-                        <button onClick={() => setShowDeleteConfirm(false)} className="flex-1 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl font-medium hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">Отмена</button>
-                        <button onClick={() => { if (onDelete) onDelete(); onClose(); }} className="flex-1 py-2 bg-red-600 text-white rounded-xl font-medium hover:bg-red-700 transition-colors">Удалить</button>
+                    <div className="flex gap-3 mt-6">
+                        <button onClick={() => setShowDeleteConfirm(false)} className="flex-1 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl font-medium">Отмена</button>
+                        <button onClick={() => { if (onDelete) onDelete(); onClose(); }} className="flex-1 py-2 bg-red-600 text-white rounded-xl font-medium">Удалить</button>
                     </div>
                 </GlassCard>
             ) : (
-                <div ref={modalRef} className="bg-white dark:bg-slate-800 rounded-2xl p-6 max-w-lg w-full shadow-2xl animate-in zoom-in-95 duration-200">
+                <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 max-w-lg w-full shadow-2xl animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto custom-scrollbar">
                     <div className="flex justify-between items-start mb-4">
                         <h2 className="text-xl font-bold text-slate-900 dark:text-white break-words pr-4">Редактировать задачу</h2>
                         {onDelete && (
@@ -116,26 +92,51 @@ export default function TaskEditModal({ task, isOpen, onClose, onDelete }: TaskE
                         )}
                     </div>
 
-                    <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Название" className="w-full px-4 py-2 mb-3 border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-medium" />
+                    <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full px-4 py-2 mb-3 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-medium" />
 
-                    <div className="mb-3">
-                        <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">План помидоров</label>
-                        <select value={pomodoroPlan} onChange={(e) => setPomodoroPlan(Number(e.target.value))} className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50">
-                            <option value={0}>Без таймера (0)</option>
-                            <option value={1}>1 🍅</option>
-                            <option value={2}>2 🍅</option>
-                            <option value={3}>3 🍅</option>
-                            <option value={4}>4 🍅</option>
-                            <option value={5}>5 🍅</option>
-                            <option value={6}>6 🍅</option>
-                            <option value={8}>8 🍅</option>
-                        </select>
+                    <div className="flex gap-3 mb-3">
+                        <div className="flex-1">
+                            <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">План помидоров</label>
+                            <select value={pomodoroPlan} onChange={(e) => setPomodoroPlan(Number(e.target.value))} className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+                                <option value={0}>Без таймера</option>
+                                <option value={1}>1 🍅</option>
+                                <option value={2}>2 🍅</option>
+                                <option value={3}>3 🍅</option>
+                            </select>
+                        </div>
+                        <div className="flex-1">
+                            <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Приоритет</label>
+                            <select value={priority} onChange={(e) => setPriority(e.target.value as any)} className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+                                <option value="low">Низкий</option>
+                                <option value="med">Средний</option>
+                                <option value="high">Высокий</option>
+                            </select>
+                        </div>
                     </div>
 
-                    <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Заметка (появится на доске заметок)" rows={4} className="w-full px-4 py-2 mb-6 border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm resize-none" />
+                    <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Заметка..." rows={4} className="w-full px-4 py-2 mb-4 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm resize-none" />
+
+                    <div className="mb-6">
+                        <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">Фотографии</label>
+                        <div className="flex flex-wrap gap-2 mb-2">
+                            {imageUrls.map((url, idx) => (
+                                <div key={idx} className="relative w-20 h-20 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-600 group">
+                                    <img src={url} alt="task" className="w-full h-full object-cover" />
+                                    <button onClick={() => setImageUrls(prev => prev.filter((_, i) => i !== idx))} className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <X className="w-3 h-3" />
+                                    </button>
+                                </div>
+                            ))}
+                            <label className="w-20 h-20 flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-600 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
+                                <Upload className="w-5 h-5 text-slate-400 mb-1" />
+                                <span className="text-[10px] text-slate-500">Добавить</span>
+                                <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} disabled={isUploading} />
+                            </label>
+                        </div>
+                    </div>
 
                     <div className="flex gap-3 justify-end">
-                        <button onClick={attemptClose} className="px-4 py-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-medium transition-colors">Отмена</button>
+                        <button onClick={onClose} className="px-4 py-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-medium transition-colors">Отмена</button>
                         <button onClick={handleSave} className="px-6 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 font-medium shadow-sm transition-colors">Сохранить</button>
                     </div>
                 </div>

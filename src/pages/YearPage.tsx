@@ -38,22 +38,20 @@ export default function YearPage() {
     const [isAddingDirection, setIsAddingDirection] = useState(false);
     const currentYear = new Date().getFullYear();
 
-    // Модалка для целей/направлений
     const [modalConfig, setModalConfig] = useState({
         isOpen: false, title: '', initialValue: '', isDelete: false, onSave: (val: string) => { },
     });
 
-    // Модалка для заметок
     const [noteModalConfig, setNoteModalConfig] = useState({
         isOpen: false,
         title: '',
         initialValue: '',
-        onSave: (val: string) => {},
+        onSave: (val: string) => { },
     });
 
     const directions = useLiveQuery(() => db.directions.filter(d => !d.deletedAt).toArray()) || [];
     const goals = useLiveQuery(() => db.goals.where('year').equals(currentYear).filter(g => !g.deletedAt).toArray()) || [];
-    
+
     const [isTreeOpen, setIsTreeOpen] = useState(false);
     const [expandedNodes, setExpandedNodes] = useState<Set<string>>(() => new Set(goals.map(g => g.id)));
     const [collapsedGoalIds, setCollapsedGoalIds] = useState<Set<string>>(new Set());
@@ -96,10 +94,10 @@ export default function YearPage() {
         return children.map(child => {
             const hasChildren = goals.some(g => g.parentId === child.id);
             const isExpanded = expandedNodes.has(child.id);
-            
+
             return (
                 <div key={child.id}>
-                    <div 
+                    <div
                         className="flex items-center gap-1 px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer text-sm text-slate-700 dark:text-slate-300 transition-colors"
                         style={{ paddingLeft: `${12 + level * 16}px` }}
                         onClick={() => { setParentId(child.id); setIsTreeOpen(false); }}
@@ -144,7 +142,7 @@ export default function YearPage() {
                         content: val.trim(),
                         x: 50, y: 50,
                         color: 'bg-blue-100 border-blue-300',
-                        directionId: goal.direction, 
+                        directionId: goal.direction,
                         updatedAt: Date.now(),
                     });
                     syncData().catch(console.error);
@@ -228,20 +226,19 @@ export default function YearPage() {
         const isCollapsed = collapsedGoalIds.has(parentGoal.id);
 
         return (
-            <motion.div 
-                key={parentGoal.id} 
-                initial={{ opacity: 0, y: 10 }} 
-                animate={{ opacity: 1, y: 0 }} 
+            <motion.div
+                key={parentGoal.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.2 }}
                 className="w-full group"
             >
                 <div
-                    className={`flex items-start gap-3 p-3 rounded-xl border-2 transition-all duration-200 mb-2 ${
-                        parentGoal.isDone ? 'bg-slate-50 dark:bg-slate-800/50 border-transparent opacity-60' :
-                        parentGoal.priority === 'high' ? 'bg-white dark:bg-slate-800 border-red-500 shadow-sm hover:shadow-red-100 dark:hover:shadow-red-900/20' :
-                        parentGoal.priority === 'med' ? 'bg-white dark:bg-slate-800 border-orange-500 shadow-sm hover:shadow-orange-100 dark:hover:shadow-orange-900/20' :
-                        'bg-white dark:bg-slate-800 border-emerald-500 shadow-sm hover:shadow-emerald-100 dark:hover:shadow-emerald-900/20'
-                    }`}
+                    className={`flex items-start gap-3 p-3 rounded-xl border-2 transition-all duration-200 mb-2 ${parentGoal.isDone ? 'bg-slate-50 dark:bg-slate-800/50 border-transparent opacity-60' :
+                            parentGoal.priority === 'high' ? 'bg-white dark:bg-slate-800 border-red-500 shadow-sm hover:shadow-red-100 dark:hover:shadow-red-900/20' :
+                                parentGoal.priority === 'med' ? 'bg-white dark:bg-slate-800 border-orange-500 shadow-sm hover:shadow-orange-100 dark:hover:shadow-orange-900/20' :
+                                    'bg-white dark:bg-slate-800 border-emerald-500 shadow-sm hover:shadow-emerald-100 dark:hover:shadow-emerald-900/20'
+                        }`}
                     style={{ marginLeft: `${level * 24}px` }}
                 >
                     {children.length > 0 ? (
@@ -293,7 +290,7 @@ export default function YearPage() {
 
     return (
         <div className="max-w-7xl mx-auto">
-            <PageHeader 
+            <PageHeader
                 title={`Цели на ${currentYear} год`}
                 subtitle="Разбивайте большие цели на маленькие шаги"
                 rightContent={
@@ -335,7 +332,7 @@ export default function YearPage() {
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 mt-1">
                     <span className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">Сделать подцелью для:</span>
-                    
+
                     <div className="relative flex-1 sm:flex-none" ref={treeRef}>
                         <button
                             type="button"
@@ -347,7 +344,7 @@ export default function YearPage() {
                             </span>
                             <ChevronDown className="w-4 h-4 ml-1 flex-shrink-0 text-slate-400" />
                         </button>
-                        
+
                         {isTreeOpen && (
                             <div className="absolute top-full left-0 mt-1 w-[300px] max-h-60 overflow-y-auto bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl z-[100] py-1 dropdown-scrollbar">
                                 <div className="px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer text-sm text-slate-500 font-medium" onClick={() => { setParentId(''); setIsTreeOpen(false); }}>
@@ -361,9 +358,9 @@ export default function YearPage() {
             </GlassCard>
 
             {directions.length === 0 ? (
-                <motion.div 
-                    initial={{ opacity: 0, scale: 0.95 }} 
-                    animate={{ opacity: 1, scale: 1 }} 
+                <motion.div
+                    initial={{ opacity: 0, scale: 0.95 }}
+                    animate={{ opacity: 1, scale: 1 }}
                     className="flex flex-col items-center justify-center py-24 bg-white/40 dark:bg-slate-800/40 rounded-3xl border-2 border-slate-300 dark:border-slate-700 border-dashed bg-dots"
                 >
                     <Folder className="w-16 h-16 text-slate-400 dark:text-slate-500 mb-4" />
@@ -391,8 +388,8 @@ export default function YearPage() {
                         const gradientClass = DIRECTION_GRADIENTS[direction.icon || 'Folder'] || DIRECTION_GRADIENTS['Folder'];
 
                         return (
-                            <motion.div 
-                                key={direction.id} 
+                            <motion.div
+                                key={direction.id}
                                 initial={{ opacity: 0, y: 20 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 transition={{ duration: 0.3 }}
@@ -429,8 +426,7 @@ export default function YearPage() {
                 </div>
             )}
 
-            {/* Модалки */}
-            <EditModal 
+            <EditModal
                 isOpen={noteModalConfig.isOpen}
                 title={noteModalConfig.title}
                 initialValue={noteModalConfig.initialValue}
