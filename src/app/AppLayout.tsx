@@ -4,6 +4,7 @@ import { useTimerStore } from '../stores/timerStore';
 import FloatingTimer from '../components/FloatingTimer';
 import PomodoroModal from '../components/PomodoroModal';
 import StopTimerModal from '../components/StopTimerModal';
+import CommandPalette from '../components/CommandPalette';
 import { supabase } from '../sync/supabaseClient';
 import { db } from '../db/schema';
 import ThemeToggle from '../components/ThemeToggle';
@@ -14,6 +15,7 @@ export default function AppLayout() {
     const navigate = useNavigate();
     const [email, setEmail] = useState<string | null>(null);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+    const [isPaletteOpen, setIsPaletteOpen] = useState(false);
 
     useEffect(() => {
         const interval = setInterval(() => tick(), 1000);
@@ -24,6 +26,18 @@ export default function AppLayout() {
         supabase.auth.getUser().then(({ data: { user } }) => {
             if (user?.email) setEmail(user.email);
         });
+    }, []);
+
+    // Глобальный шорткат Ctrl+K / Cmd+K
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+                e.preventDefault();
+                setIsPaletteOpen(true);
+            }
+        };
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
     }, []);
 
     const handleLogout = async () => {
@@ -55,7 +69,10 @@ export default function AppLayout() {
     return (
         <div className="flex h-screen bg-transparent relative overflow-hidden transition-colors duration-300">
             {isMobileMenuOpen && (
-                <div className="fixed inset-0 bg-black/50 z-40 md:hidden backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)}></div>
+                <div
+                    className="fixed inset-0 bg-black/50 z-40 md:hidden backdrop-blur-sm"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                ></div>
             )}
 
             <aside className={`
@@ -119,8 +136,7 @@ export default function AppLayout() {
                 </header>
 
                 <div className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar">
-                    {/* ЕДИНЫЙ КОНТЕЙНЕР ДЛЯ ВСЕХ СТРАНИЦ */}
-                    <div className="mx-auto max-w-6xl w-full h-full">
+                    <div className="mx-auto max-w-7xl w-full h-full">
                         <Outlet />
                     </div>
                 </div>
@@ -129,6 +145,8 @@ export default function AppLayout() {
             <FloatingTimer />
             <PomodoroModal />
             <StopTimerModal />
+
+            <CommandPalette isOpen={isPaletteOpen} onClose={() => setIsPaletteOpen(false)} />
         </div>
     );
 }

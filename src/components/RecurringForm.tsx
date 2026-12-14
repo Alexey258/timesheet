@@ -51,7 +51,7 @@ export default function RecurringForm() {
                 onClick={() => setIsOpen(true)}
                 className="mb-6 text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-medium"
             >
-                + Повторяющееся событие
+                + Повторяющаяся задача
             </button>
         );
     }
@@ -108,8 +108,8 @@ export default function RecurringForm() {
                             type="button"
                             onClick={() => toggleDay(day.value)}
                             className={`w-8 h-8 rounded-full text-xs font-medium transition-colors ${selectedDays.includes(day.value)
-                                    ? 'bg-blue-600 text-white'
-                                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-600'
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-600'
                                 }`}
                         >
                             {day.label}

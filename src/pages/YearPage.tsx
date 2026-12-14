@@ -6,6 +6,7 @@ import { syncData } from '../sync/syncEngine';
 import EditModal from '../components/EditModal';
 import { GlassCard } from '../components/GlassCard';
 import { PageHeader } from '../components/PageHeader';
+import ProgressRing from '../components/ProgressRing';
 import { Folder, Briefcase, Heart, Book, Home, DollarSign, Activity, ChevronDown, ChevronRight, CheckCircle2, Circle, FileText } from 'lucide-react';
 
 const ICON_OPTIONS = [
@@ -39,18 +40,19 @@ export default function YearPage() {
     const currentYear = new Date().getFullYear();
 
     const [modalConfig, setModalConfig] = useState({
-        isOpen: false, title: '', initialValue: '', isDelete: false, onSave: (val: string) => { },
+        isOpen: false, title: '', initialValue: '', isDelete: false, onSave: (_val: string) => { },
     });
 
     const [noteModalConfig, setNoteModalConfig] = useState({
         isOpen: false,
         title: '',
         initialValue: '',
-        onSave: (val: string) => { },
+        onSave: (_val: string) => { },
     });
 
     const directions = useLiveQuery(() => db.directions.filter(d => !d.deletedAt).toArray()) || [];
     const goals = useLiveQuery(() => db.goals.where('year').equals(currentYear).filter(g => !g.deletedAt).toArray()) || [];
+    const allNotes = useLiveQuery(() => db.notes.filter(n => !n.deletedAt).toArray()) || [];
 
     const [isTreeOpen, setIsTreeOpen] = useState(false);
     const [expandedNodes, setExpandedNodes] = useState<Set<string>>(() => new Set(goals.map(g => g.id)));
@@ -129,22 +131,27 @@ export default function YearPage() {
     };
     const closeModal = () => setModalConfig(prev => ({ ...prev, isOpen: false }));
 
-    const createGoalNote = (goal: Goal) => {
+    const openNoteModal = (goal: Goal) => {
+        const existingNote = allNotes.find(n => n.title === goal.title && n.directionId === goal.direction);
         setNoteModalConfig({
             isOpen: true,
             title: `Заметка к цели "${goal.title}"`,
-            initialValue: '',
+            initialValue: existingNote?.content || '',
             onSave: async (val: string) => {
                 if (val.trim()) {
-                    await db.notes.add({
-                        id: crypto.randomUUID(),
-                        title: goal.title,
-                        content: val.trim(),
-                        x: 50, y: 50,
-                        color: 'bg-blue-100 border-blue-300',
-                        directionId: goal.direction,
-                        updatedAt: Date.now(),
-                    });
+                    if (existingNote) {
+                        await db.notes.update(existingNote.id, { content: val.trim(), updatedAt: Date.now() });
+                    } else {
+                        await db.notes.add({
+                            id: crypto.randomUUID(),
+                            title: goal.title,
+                            content: val.trim(),
+                            x: 50, y: 50,
+                            color: 'bg-blue-100 border-blue-300',
+                            directionId: goal.direction,
+                            updatedAt: Date.now(),
+                        });
+                    }
                     syncData().catch(console.error);
                 }
             }
@@ -225,6 +232,12 @@ export default function YearPage() {
         const progress = children.length > 0 ? Math.round((doneChildren / children.length) * 100) : (parentGoal.isDone ? 100 : 0);
         const isCollapsed = collapsedGoalIds.has(parentGoal.id);
 
+        const hasNote = allNotes.some(n => n.title === parentGoal.title && n.directionId === parentGoal.direction);
+
+        const priorityColor = parentGoal.priority === 'high' ? 'border-l-red-500' :
+            parentGoal.priority === 'med' ? 'border-l-orange-500' :
+                'border-l-emerald-500';
+
         return (
             <motion.div
                 key={parentGoal.id}
@@ -234,11 +247,8 @@ export default function YearPage() {
                 className="w-full group"
             >
                 <div
-                    className={`flex items-start gap-3 p-3 rounded-xl border-2 transition-all duration-200 mb-2 ${parentGoal.isDone ? 'bg-slate-50 dark:bg-slate-800/50 border-transparent opacity-60' :
-                            parentGoal.priority === 'high' ? 'bg-white dark:bg-slate-800 border-red-500 shadow-sm hover:shadow-red-100 dark:hover:shadow-red-900/20' :
-                                parentGoal.priority === 'med' ? 'bg-white dark:bg-slate-800 border-orange-500 shadow-sm hover:shadow-orange-100 dark:hover:shadow-orange-900/20' :
-                                    'bg-white dark:bg-slate-800 border-emerald-500 shadow-sm hover:shadow-emerald-100 dark:hover:shadow-emerald-900/20'
-                        }`}
+                    className={`flex items-start gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm transition-all hover:shadow-md mb-2 bg-white dark:bg-slate-800 ${parentGoal.isDone ? 'opacity-50' : ''
+                        } border-l-4 ${priorityColor}`}
                     style={{ marginLeft: `${level * 24}px` }}
                 >
                     {children.length > 0 ? (
@@ -259,22 +269,21 @@ export default function YearPage() {
 
                     <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1">
-                            <div className={`w-2 h-6 rounded-full flex-shrink-0 ${parentGoal.priority === 'high' ? 'bg-red-500' : parentGoal.priority === 'med' ? 'bg-orange-500' : 'bg-emerald-500'}`} />
                             <div className={`font-semibold text-sm sm:text-base ${parentGoal.isDone ? 'line-through text-slate-500 dark:text-slate-400' : 'text-slate-800 dark:text-slate-100'}`}>
                                 {parentGoal.title}
                             </div>
                         </div>
                         {children.length > 0 && (
                             <div className="mt-2 flex items-center gap-2 w-full">
-                                <div className="flex-1 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                                <div className="flex-1 h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
                                     <div className="h-full bg-indigo-500 transition-all duration-300" style={{ width: `${progress}%` }}></div>
                                 </div>
-                                <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">{progress}%</span>
+                                <span className="text-xs text-slate-400 dark:text-slate-500 font-medium">{progress}%</span>
                             </div>
                         )}
                     </div>
                     <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button onClick={(e) => { e.stopPropagation(); createGoalNote(parentGoal); }} className="text-slate-400 hover:text-blue-500 p-1" title="Добавить заметку">
+                        <button onClick={(e) => { e.stopPropagation(); openNoteModal(parentGoal); }} className={`p-1 transition-colors ${hasNote ? 'text-blue-500' : 'text-slate-400 hover:text-blue-500'}`} title="Заметка к цели">
                             <FileText className="w-4 h-4" />
                         </button>
                         <button onClick={(e) => { e.stopPropagation(); editGoal(parentGoal); }} className="text-slate-400 hover:text-indigo-500 p-1" title="Редактировать">✏️</button>
@@ -395,20 +404,21 @@ export default function YearPage() {
                                 transition={{ duration: 0.3 }}
                                 className={`bg-gradient-to-br ${gradientClass} backdrop-blur-lg p-4 sm:p-6 rounded-2xl border-2 transition-all shadow-lg hover:shadow-xl break-inside-avoid`}
                             >
+                                {/* ЗАГОЛОВОК С КОЛЬЦОМ ПРОГРЕССА */}
                                 <div className="flex items-center justify-between mb-4 group">
-                                    <div className="flex-1">
-                                        <h2 className="text-lg sm:text-xl font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
-                                            <IconComponent className="w-5 h-5 text-indigo-500" />
-                                            {direction.name}
-                                        </h2>
-                                        <div className="mt-2 flex items-center gap-2 w-full">
-                                            <div className="flex-1 h-2 bg-white/50 dark:bg-slate-700/50 rounded-full overflow-hidden border border-slate-200 dark:border-slate-600">
-                                                <div className="h-full bg-indigo-500 transition-all duration-500" style={{ width: `${dirProgress}%` }}></div>
+                                    <div className="flex items-center gap-3 flex-1">
+                                        <IconComponent className="w-5 h-5 text-indigo-500 flex-shrink-0" />
+                                        <div className="min-w-0">
+                                            <h2 className="text-lg sm:text-xl font-extrabold text-slate-800 dark:text-white truncate">
+                                                {direction.name}
+                                            </h2>
+                                            <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                                {doneDirGoals} из {dirGoals.length} целей
                                             </div>
-                                            <span className="text-xs text-slate-700 dark:text-slate-300 font-bold">{dirProgress}%</span>
                                         </div>
+                                        <ProgressRing progress={dirProgress} size={40} strokeWidth={4} className="flex-shrink-0 ml-2" />
                                     </div>
-                                    <div className="flex gap-1 ml-4 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <div className="flex gap-1 ml-2 opacity-0 group-hover:opacity-100 transition-opacity">
                                         <button onClick={() => editDirection(direction)} className="text-slate-500 hover:text-indigo-600 p-1 bg-white/50 dark:bg-slate-800/50 rounded-lg shadow-sm" title="Переименовать">✏️</button>
                                         <button onClick={() => deleteDirection(direction)} className="text-slate-500 hover:text-red-600 p-1 bg-white/50 dark:bg-slate-800/50 rounded-lg shadow-sm" title="Удалить направление">🗑</button>
                                     </div>

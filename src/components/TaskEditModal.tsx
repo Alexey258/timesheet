@@ -1,10 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { db, type Task } from '../db/schema';
 import { updateTask } from '../db/dbHelpers';
 import { syncData } from '../sync/syncEngine';
 import { supabase } from '../sync/supabaseClient';
 import { GlassCard } from './GlassCard';
-import { AlertTriangle, Trash2, Upload, X } from 'lucide-react';
+import { Trash2, Upload, X } from 'lucide-react';
 
 interface TaskEditModalProps {
     task: Task | null;

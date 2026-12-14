@@ -45,10 +45,6 @@ export default function StatsPage() {
             return period === 'year' ? sDate.startsWith(monthStr) : sDate === dateStr;
         });
 
-        const dayTasks = allTasks.filter(t => {
-            return period === 'year' ? t.date.startsWith(monthStr) : t.date === dateStr;
-        });
-
         const label = period === 'year'
             ? date.toLocaleDateString('ru-RU', { month: 'short' })
             : date.toLocaleDateString('ru-RU', { day: 'numeric', weekday: period === 'week' || period === 'day' ? 'short' : undefined });
@@ -105,6 +101,23 @@ export default function StatsPage() {
         return null;
     };
 
+    // Кастомная точка для клика
+    const CustomDot = (props: any) => {
+        const { cx, cy, payload } = props;
+        return (
+            <circle
+                cx={cx}
+                cy={cy}
+                r={6}
+                fill="#8b5cf6"
+                stroke="#fff"
+                strokeWidth={2}
+                className="cursor-pointer"
+                onClick={() => setSelectedDateStr(payload.dateStr)}
+            />
+        );
+    };
+
     return (
         <div className="max-w-5xl mx-auto pb-10">
             <PageHeader
@@ -154,24 +167,8 @@ export default function StatsPage() {
                                 <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
                                 <YAxis tick={{ fontSize: 12, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
                                 <Tooltip cursor={{ fill: 'transparent' }} content={<CustomTooltip />} />
-                                <Bar
-                                    dataKey="помидоры"
-                                    fill="#f43f5e"
-                                    radius={[4, 4, 0, 0]}
-                                    name="Помидоры"
-                                    barSize={40}
-                                    onClick={(data: any) => setSelectedDateStr(data?.dateStr || null)}
-                                    style={{ cursor: 'pointer' }}
-                                />
-                                <Bar
-                                    dataKey="задачи"
-                                    fill="#8b5cf6"
-                                    radius={[4, 4, 0, 0]}
-                                    name="Задачи"
-                                    barSize={40}
-                                    onClick={(data: any) => setSelectedDateStr(data?.dateStr || null)}
-                                    style={{ cursor: 'pointer' }}
-                                />
+                                <Bar dataKey="помидоры" fill="#f43f5e" radius={[4, 4, 0, 0]} name="Помидоры" barSize={40} onClick={(data: any) => setSelectedDateStr(data?.dateStr || null)} style={{ cursor: 'pointer' }} />
+                                <Bar dataKey="задачи" fill="#8b5cf6" radius={[4, 4, 0, 0]} name="Задачи" barSize={40} onClick={(data: any) => setSelectedDateStr(data?.dateStr || null)} style={{ cursor: 'pointer' }} />
                             </BarChart>
                         ) : (
                             <LineChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
@@ -184,7 +181,8 @@ export default function StatsPage() {
                                     dataKey="помидоры"
                                     stroke="#f43f5e"
                                     strokeWidth={3}
-                                    dot={{ r: 4 }}
+                                    dot={<CustomDot />}
+                                    activeDot={{ r: 8 }}
                                     name="Помидоры"
                                     onClick={(data: any) => setSelectedDateStr(data?.dateStr || null)}
                                     style={{ cursor: 'pointer' }}
@@ -194,7 +192,8 @@ export default function StatsPage() {
                                     dataKey="задачи"
                                     stroke="#8b5cf6"
                                     strokeWidth={3}
-                                    dot={{ r: 4 }}
+                                    dot={<CustomDot />}
+                                    activeDot={{ r: 8 }}
                                     name="Задачи"
                                     onClick={(data: any) => setSelectedDateStr(data?.dateStr || null)}
                                     style={{ cursor: 'pointer' }}

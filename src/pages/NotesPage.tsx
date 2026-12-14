@@ -8,14 +8,15 @@ import { PageHeader } from '../components/PageHeader';
 import { Link2 } from 'lucide-react';
 
 const COLORS = [
-    'bg-yellow-100 border-yellow-300 dark:bg-yellow-950/80 dark:border-yellow-600/50 text-slate-800 dark:text-yellow-50',
-    'bg-pink-100 border-pink-300 dark:bg-pink-950/80 dark:border-pink-600/50 text-slate-800 dark:text-pink-50',
-    'bg-green-100 border-green-300 dark:bg-green-950/80 dark:border-green-600/50 text-slate-800 dark:text-green-50',
-    'bg-blue-100 border-blue-300 dark:bg-blue-950/80 dark:border-blue-600/50 text-slate-800 dark:text-blue-50',
-    'bg-purple-100 border-purple-300 dark:bg-purple-950/80 dark:border-purple-600/50 text-slate-800 dark:text-purple-50',
-    'bg-orange-100 border-orange-300 dark:bg-orange-950/80 dark:border-orange-600/50 text-slate-800 dark:text-orange-50',
-    'bg-teal-100 border-teal-300 dark:bg-teal-950/80 dark:border-teal-600/50 text-slate-800 dark:text-teal-50',
-    'bg-red-100 border-red-300 dark:bg-red-950/80 dark:border-red-600/50 text-slate-800 dark:text-red-50',
+    // В светлой теме: пастельные. В темной: насыщенные, но не «грязные».
+    'bg-yellow-100 border-yellow-300 dark:bg-yellow-800 dark:border-yellow-600 text-slate-800 dark:text-yellow-50',
+    'bg-pink-100 border-pink-300 dark:bg-pink-800 dark:border-pink-600 text-slate-800 dark:text-pink-50',
+    'bg-green-100 border-green-300 dark:bg-green-800 dark:border-green-600 text-slate-800 dark:text-green-50',
+    'bg-blue-100 border-blue-300 dark:bg-blue-800 dark:border-blue-600 text-slate-800 dark:text-blue-50',
+    'bg-purple-100 border-purple-300 dark:bg-purple-800 dark:border-purple-600 text-slate-800 dark:text-purple-50',
+    'bg-orange-100 border-orange-300 dark:bg-orange-800 dark:border-orange-600 text-slate-800 dark:text-orange-50',
+    'bg-teal-100 border-teal-300 dark:bg-teal-800 dark:border-teal-600 text-slate-800 dark:text-teal-50',
+    'bg-red-100 border-red-300 dark:bg-red-800 dark:border-red-600 text-slate-800 dark:text-red-50',
 ];
 
 const OFFSET = 2000;
@@ -36,13 +37,12 @@ export default function NotesPage() {
     const [editLinkType, setEditLinkType] = useState<'none' | 'task' | 'event' | 'direction'>('none');
     const [editLinkedId, setEditLinkedId] = useState<string>('');
 
-    const editTextareaRef = useRef<HTMLTextAreaElement>(null);
     const [draggingId, setDraggingId] = useState<string | null>(null);
     const dragOffset = useRef({ x: 0, y: 0 });
     const [resizingId, setResizingId] = useState<string | null>(null);
     const resizeStart = useRef({ x: 0, y: 0, w: 0, h: 0, left: 0, top: 0 });
     const [resizeDirection, setResizeDirection] = useState<string | null>(null);
-    const [modalConfig, setModalConfig] = useState({ isOpen: false, title: '', initialValue: '', isDelete: false, onSave: (val: string) => { } });
+    const [modalConfig, setModalConfig] = useState({ isOpen: false, title: '', initialValue: '', isDelete: false, onSave: (_val: string) => { } });
 
     const boardRef = useRef<HTMLDivElement>(null);
     const hasCentered = useRef(false);
@@ -51,6 +51,7 @@ export default function NotesPage() {
     const allTasks = useLiveQuery(() => db.tasks.filter(t => !t.isDone && !t.deletedAt).toArray()) || [];
     const allEvents = useLiveQuery(() => db.events.filter(e => !e.deletedAt).toArray()) || [];
     const allDirections = useLiveQuery(() => db.directions.filter(d => !d.deletedAt).toArray()) || [];
+    const allGoals = useLiveQuery(() => db.goals.filter(g => !g.deletedAt).toArray()) || [];
 
     // --- АВТОЦЕНТРИРОВАНИЕ ДОСКИ ---
     useEffect(() => {
@@ -131,7 +132,7 @@ export default function NotesPage() {
         e.stopPropagation();
         if (note.taskId) navigate(`/?task=${note.taskId}`);
         else if (note.eventId) navigate(`/calendar?event=${note.eventId}`);
-        else if (note.directionId) navigate(`/year?direction=${note.directionId}`);
+        else if (note.directionId) navigate(`/year?goal=${note.directionId}`);
     };
 
     // --- DRAG & DROP ---
@@ -189,7 +190,11 @@ export default function NotesPage() {
     const getLinkTitle = (note: Note) => {
         if (note.taskId) return allTasks.find(t => t.id === note.taskId)?.title;
         if (note.eventId) return allEvents.find(e => e.id === note.eventId)?.title;
-        if (note.directionId) return allDirections.find(d => d.id === note.directionId)?.name;
+        if (note.directionId) {
+            const goal = allGoals.find(g => g.id === note.directionId);
+            if (goal) return goal.title;
+            return allDirections.find(d => d.id === note.directionId)?.name;
+        }
         return null;
     };
 
@@ -215,7 +220,7 @@ export default function NotesPage() {
                                 <option value="none">Без связи</option>
                                 <option value="task">Задача</option>
                                 <option value="event">Событие</option>
-                                <option value="direction">Направление</option>
+                                <option value="direction">Цель / Направление</option>
                             </select>
 
                             {linkType === 'task' && (
@@ -232,8 +237,8 @@ export default function NotesPage() {
                             )}
                             {linkType === 'direction' && (
                                 <select value={linkedId} onChange={(e) => setLinkedId(e.target.value)} className="flex-1 px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white/50 dark:bg-slate-900/50 text-sm">
-                                    <option value="">Выберите направление...</option>
-                                    {allDirections.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                                    <option value="">Выберите цель...</option>
+                                    {allGoals.map(g => <option key={g.id} value={g.id}>{g.title}</option>)}
                                 </select>
                             )}
                         </div>
@@ -316,7 +321,7 @@ export default function NotesPage() {
                                     <option value="none">Без связи</option>
                                     <option value="task">Задача</option>
                                     <option value="event">Событие</option>
-                                    <option value="direction">Направление</option>
+                                    <option value="direction">Цель / Направление</option>
                                 </select>
 
                                 {editLinkType === 'task' && (
@@ -333,8 +338,8 @@ export default function NotesPage() {
                                 )}
                                 {editLinkType === 'direction' && (
                                     <select value={editLinkedId} onChange={(e) => setEditLinkedId(e.target.value)} className="flex-1 px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-sm">
-                                        <option value="">Выберите направление...</option>
-                                        {allDirections.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                                        <option value="">Выберите цель...</option>
+                                        {allGoals.map(g => <option key={g.id} value={g.id}>{g.title}</option>)}
                                     </select>
                                 )}
                             </div>

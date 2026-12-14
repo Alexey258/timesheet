@@ -18,6 +18,7 @@ import SettingsPage from '../pages/SettingsPage';
 import HelpPage from '../pages/HelpPage';
 import SeriesList from '../pages/SeriesList';
 import NotesPage from '../pages/NotesPage';
+import EventsPage from '../pages/EventsPage';
 
 function ProtectedLayout() {
     const [session, setSession] = useState<any>(undefined);
@@ -152,6 +153,7 @@ export const router = createBrowserRouter([
             { path: 'help', element: <HelpPage /> },
             { path: 'series', element: <SeriesList /> },
             { path: 'notes', element: <NotesPage /> },
+            { path: 'events', element: <EventsPage /> },
         ]
     }
 ]);

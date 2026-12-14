@@ -1,14 +1,7 @@
-name: Push Reminders Cron
+name: Push Reminders Cron (manual only)
 
 on:
-  schedule:
-    # Каждые 15 минут (UTC) — напоминания о событиях
-    - cron: '*/15 * * * *'
-    # Утренняя сводка 9:00 МСК = 6:00 UTC
-    - cron: '0 6 * * *'
-    # Вечерняя сводка 18:00 МСК = 15:00 UTC
-    - cron: '0 15 * * *'
-  workflow_dispatch:
+  workflow_dispatch:   # только ручной запуск
 
 jobs:
   send-reminders:
@@ -23,9 +16,8 @@ jobs:
 
   send-push:
     runs-on: ubuntu-latest
-    if: github.event.schedule == '0 6 * * *' || github.event.schedule == '0 15 * * *'
     steps:
-      - name: Send morning/evening push
+      - name: Send push summary
         run: |
           curl -X POST 'https://nresickwegpavjquytst.supabase.co/functions/v1/send-push' \
             -H 'Content-Type: application/json' \

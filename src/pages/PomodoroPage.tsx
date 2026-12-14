@@ -15,7 +15,7 @@ export default function PomodoroPage() {
     const {
         timeLeft, isRunning, mode, activeTaskId,
         toggleTimer, stopTimer, resetTimer, setMode,
-        workDurationSec, breakDurationSec, setDurations,
+        workDurationSec, breakDurationSec,
         setActiveTaskId
     } = useTimerStore();
 

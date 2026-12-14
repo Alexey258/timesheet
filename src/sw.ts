@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
-import { precacheAndRoute } from 'workbox-precaching';
-import { registerRoute } from 'workbox-routing';
+import { precacheAndRoute, createHandlerBoundToURL } from 'workbox-precaching';
+import { registerRoute, NavigationRoute } from 'workbox-routing';
 import { CacheFirst, NetworkFirst, StaleWhileRevalidate } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 
@@ -8,6 +8,13 @@ declare const self: ServiceWorkerGlobalScope;
 
 // Обязательная строка для кэширования ресурсов сборки
 precacheAndRoute(self.__WB_MANIFEST);
+
+// SPA-навигация: все navigate-запросы отдаём из precached index.html
+registerRoute(
+    new NavigationRoute(createHandlerBoundToURL('/index.html'), {
+        denylist: [/^\/api\//, /^\/supabase\//],
+    })
+);
 
 // Кэширование статики (CSS, JS, шрифты) — StaleWhileRevalidate
 registerRoute(
@@ -54,15 +61,6 @@ registerRoute(
                 maxAgeSeconds: 24 * 60 * 60, // 24 часа
             }),
         ],
-    })
-);
-
-// Кэширование HTML страниц — NetworkFirst
-registerRoute(
-    ({ request }) => request.mode === 'navigate',
-    new NetworkFirst({
-        cacheName: 'pages',
-        networkTimeoutSeconds: 3,
     })
 );
 

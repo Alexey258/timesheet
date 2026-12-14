@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { motion } from 'framer-motion';
 import { Target, Play, Pause, Clock, Pencil, Trash2, Check, FileText } from 'lucide-react';
 import type { Task, Note } from '../db/schema';
+import { SkeletonList } from './Skeleton';
 
 interface TaskListProps {
     focusTasks: Task[];
@@ -15,6 +16,7 @@ interface TaskListProps {
     setEditingTask: (task: Task) => void;
     deleteTask: (id: string, title: string) => void;
     setViewingImage: (url: string | null) => void;
+    isLoading?: boolean;
 }
 
 const TaskCard = ({
@@ -44,7 +46,6 @@ const TaskCard = ({
         ? Math.min(100, (task.pomodoroDone / task.pomodoroPlan) * 100)
         : 0;
 
-    // Берем первое фото из массива
     const firstImage = task.imageUrls && task.imageUrls.length > 0 ? task.imageUrls[0] : null;
 
     return (
@@ -128,7 +129,6 @@ const TaskCard = ({
                 </div>
             )}
 
-            {/* ОТОБРАЖЕНИЕ ПЕРВОГО ФОТО ИЗ МАССИВА */}
             {firstImage && (
                 <div className="mt-4 relative">
                     <div onClick={() => setViewingImage(firstImage)} className="inline-block group/img cursor-zoom-in">
@@ -147,8 +147,12 @@ const TaskCard = ({
 
 export const TaskList = memo(({
     focusTasks, otherTasks, allNotes, activeTaskId, isRunning,
-    toggleTask, toggleFocus, startPomodoro, setEditingTask, deleteTask, setViewingImage
+    toggleTask, toggleFocus, startPomodoro, setEditingTask, deleteTask, setViewingImage, isLoading
 }: TaskListProps) => {
+
+    if (isLoading) {
+        return <SkeletonList count={4} />;
+    }
 
     const getTaskNote = (taskId: string) => allNotes.find(n => n.taskId === taskId);
 
