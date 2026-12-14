@@ -38,6 +38,8 @@ export async function syncData() {
     isSyncing = true;
 
     try {
+        // ================= PUSH =================
+
         // --- PUSH tasks ---
         const allLocalTasks = await db.tasks.toArray();
         const validTasks = allLocalTasks.filter(t => t.title && t.date);
@@ -134,6 +136,7 @@ export async function syncData() {
             await withRetry(async () => {
                 const { error } = await supabase.from('directions').upsert(validDirections.map(d => ({
                     id: d.id, user_id: user.id, name: d.name,
+                    icon: d.icon || 'Folder',
                     updatedAt: d.updatedAt, deletedAt: d.deletedAt || null
                 })));
                 if (error) throw error;
@@ -153,6 +156,179 @@ export async function syncData() {
                 if (error) throw error;
             });
         }
+
+        // ================= PULL =================
+
+        // --- PULL directions ---
+        await withRetry(async () => {
+            const { data, error } = await supabase
+                .from('directions')
+                .select('*')
+                .eq('user_id', user.id);
+            if (error) throw error;
+            if (data && data.length > 0) {
+                await db.directions.bulkPut(data.map(d => ({
+                    id: d.id,
+                    name: d.name,
+                    icon: d.icon || 'Folder',
+                    updatedAt: d.updatedAt ?? d.updated_at ?? Date.now(),
+                    deletedAt: d.deletedAt ?? d.deleted_at ?? undefined,
+                })));
+            }
+        });
+
+        // --- PULL goals ---
+        await withRetry(async () => {
+            const { data, error } = await supabase
+                .from('goals')
+                .select('*')
+                .eq('user_id', user.id);
+            if (error) throw error;
+            if (data && data.length > 0) {
+                await db.goals.bulkPut(data.map(g => ({
+                    id: g.id,
+                    title: g.title,
+                    year: g.year,
+                    direction: g.direction,
+                    isDone: g.isDone,
+                    parentId: g.parentId ?? g.parent_id ?? null,
+                    updatedAt: g.updatedAt ?? g.updated_at ?? Date.now(),
+                    deletedAt: g.deletedAt ?? g.deleted_at ?? undefined,
+                })));
+            }
+        });
+
+        // --- PULL tasks ---
+        await withRetry(async () => {
+            const { data, error } = await supabase
+                .from('tasks')
+                .select('*')
+                .eq('user_id', user.id);
+            if (error) throw error;
+            if (data && data.length > 0) {
+                await db.tasks.bulkPut(data.map(t => ({
+                    id: t.id,
+                    title: t.title,
+                    date: t.date,
+                    isDone: t.isDone,
+                    priority: t.priority,
+                    importance: t.importance,
+                    isFocus: t.isFocus,
+                    pomodoroDone: t.pomodoroDone,
+                    pomodoroPlan: t.pomodoroPlan,
+                    monthPlanId: t.monthPlanId ?? t.month_plan_id ?? undefined,
+                    seriesId: t.seriesId ?? t.series_id ?? undefined,
+                    isOccurrenceCancelled: t.isOccurrenceCancelled ?? t.is_occurrence_cancelled ?? false,
+                    imageUrls: t.imageUrls ?? t.image_urls ?? [],
+                    updatedAt: t.updatedAt ?? t.updated_at ?? Date.now(),
+                    deletedAt: t.deletedAt ?? t.deleted_at ?? undefined,
+                })));
+            }
+        });
+
+        // --- PULL events ---
+        await withRetry(async () => {
+            const { data, error } = await supabase
+                .from('events')
+                .select('*')
+                .eq('user_id', user.id);
+            if (error) throw error;
+            if (data && data.length > 0) {
+                await db.events.bulkPut(data.map(e => ({
+                    id: e.id,
+                    title: e.title,
+                    date: e.date,
+                    time: e.time ?? undefined,
+                    updatedAt: e.updatedAt ?? e.updated_at ?? Date.now(),
+                    deletedAt: e.deletedAt ?? e.deleted_at ?? undefined,
+                })));
+            }
+        });
+
+        // --- PULL monthPlans ---
+        await withRetry(async () => {
+            const { data, error } = await supabase
+                .from('month_plans')
+                .select('*')
+                .eq('user_id', user.id);
+            if (error) throw error;
+            if (data && data.length > 0) {
+                await db.monthPlans.bulkPut(data.map(mp => ({
+                    id: mp.id,
+                    title: mp.title,
+                    month: mp.month,
+                    goalId: mp.goalId ?? mp.goal_id ?? undefined,
+                    isDone: mp.isDone,
+                    updatedAt: mp.updatedAt ?? mp.updated_at ?? Date.now(),
+                    deletedAt: mp.deletedAt ?? mp.deleted_at ?? undefined,
+                })));
+            }
+        });
+
+        // --- PULL notes ---
+        await withRetry(async () => {
+            const { data, error } = await supabase
+                .from('notes')
+                .select('*')
+                .eq('user_id', user.id);
+            if (error) throw error;
+            if (data && data.length > 0) {
+                await db.notes.bulkPut(data.map(n => ({
+                    id: n.id,
+                    title: n.title,
+                    content: n.content,
+                    x: n.x,
+                    y: n.y,
+                    color: n.color,
+                    taskId: n.taskId ?? n.task_id ?? undefined,
+                    eventId: n.eventId ?? n.event_id ?? undefined,
+                    directionId: n.directionId ?? n.direction_id ?? undefined,
+                    updatedAt: n.updatedAt ?? n.updated_at ?? Date.now(),
+                    deletedAt: n.deletedAt ?? n.deleted_at ?? undefined,
+                })));
+            }
+        });
+
+        // --- PULL recurringSeries ---
+        await withRetry(async () => {
+            const { data, error } = await supabase
+                .from('recurring_series')
+                .select('*')
+                .eq('user_id', user.id);
+            if (error) throw error;
+            if (data && data.length > 0) {
+                await db.recurringSeries.bulkPut(data.map(rs => ({
+                    id: rs.id,
+                    title: rs.title,
+                    rule: rs.rule,
+                    startDate: rs.startDate ?? rs.start_date,
+                    endDate: rs.endDate ?? rs.end_date ?? undefined,
+                    priority: rs.priority,
+                    updatedAt: rs.updatedAt ?? rs.updated_at ?? Date.now(),
+                    deletedAt: rs.deletedAt ?? rs.deleted_at ?? undefined,
+                })));
+            }
+        });
+
+        // --- PULL sessions ---
+        await withRetry(async () => {
+            const { data, error } = await supabase
+                .from('pomodoro_sessions')
+                .select('*')
+                .eq('user_id', user.id);
+            if (error) throw error;
+            if (data && data.length > 0) {
+                await db.sessions.bulkPut(data.map(s => ({
+                    id: s.id,
+                    taskId: s.task_id ?? undefined,
+                    durationMin: s.duration_min,
+                    completedAt: s.completed_at,
+                    date: s.date ?? undefined,
+                    updatedAt: s.updated_at ?? Date.now(),
+                    deletedAt: s.deleted_at ?? undefined,
+                })));
+            }
+        });
 
         console.log('Синхронизация завершена!');
     } catch (error) {
