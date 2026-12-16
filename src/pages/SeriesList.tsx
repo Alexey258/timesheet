@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type RecurringSeries } from '../db/schema';
-import { syncData } from '../sync/syncEngine';
+import { scheduleSync } from '../sync/syncEngine';
 import { GlassCard } from '../components/GlassCard';
 import { PageHeader } from '../components/PageHeader';
 
@@ -16,7 +16,7 @@ export default function SeriesList() {
             for (const t of tasksToDelete) {
                 await db.tasks.update(t.id, { deletedAt: Date.now(), updatedAt: Date.now() });
             }
-            syncData().catch(console.error);
+            scheduleSync();
         }
     };
 

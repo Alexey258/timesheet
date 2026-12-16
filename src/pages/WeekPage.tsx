@@ -1,16 +1,18 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Task, type Event } from '../db/schema';
 import RecurringForm from '../components/RecurringForm';
 import { createTask } from '../db/dbHelpers';
-import { syncData } from '../sync/syncEngine';
+import { scheduleSync } from '../sync/syncEngine';
 import { GlassCard } from '../components/GlassCard';
 import { PageHeader } from '../components/PageHeader';
 import TaskEditModal from '../components/TaskEditModal';
 import EventEditModal from '../components/EventEditModal';
 import Toast from '../components/Toast';
 import { useHotkey } from '../hooks/useHotkey';
-import { Inbox, CheckCircle2, Circle, Trash2, X, Clock, ListTodo, CalendarDays, Plus, FileText } from 'lucide-react';
+import { SkeletonList } from '../components/Skeleton';
+import { formatTaskDate } from '../lib/dateFormat';
+import { Inbox, CheckCircle2, Circle, Trash2, X, Clock, ListTodo, CalendarDays, Plus, FileText, Search } from 'lucide-react';
 
 type ViewMode = 'tasks' | 'events';
 
@@ -25,6 +27,9 @@ function validateTitle(title: string): string | null {
 
 export default function WeekPage() {
     const [viewMode, setViewMode] = useState<ViewMode>('tasks');
+    const [searchQuery, setSearchQuery] = useState('');
+    const taskInputRef = useRef<HTMLInputElement>(null);
+
     const today = new Date();
     const startOfWeek = new Date(today);
     const day = today.getDay();
@@ -50,7 +55,6 @@ export default function WeekPage() {
     const [editingTask, setEditingTask] = useState<Task | null>(null);
     const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
 
-    // Валидация
     const [taskTitleError, setTaskTitleError] = useState<string | null>(null);
     const [eventTitleError, setEventTitleError] = useState<string | null>(null);
 
@@ -64,14 +68,25 @@ export default function WeekPage() {
 
     const [toast, setToast] = useState({ visible: false, message: '', onUndo: undefined as (() => void) | undefined });
 
-    // ШОРТКАТЫ 1 — Задачи, 2 — События
     useHotkey('1', () => setViewMode('tasks'));
     useHotkey('2', () => setViewMode('events'));
 
-    const tasks = useLiveQuery(() => db.tasks.where('date').between(weekDays[0].dateStr, weekDays[6].dateStr, true, true).filter(t => !t.deletedAt).toArray()) || [];
-    const weekEvents = useLiveQuery(() => db.events.where('date').between(weekDays[0].dateStr, weekDays[6].dateStr, true, true).filter(e => !e.deletedAt).toArray()) || [];
+    const tasksQuery = useLiveQuery(
+        () => db.tasks.where('date').between(weekDays[0].dateStr, weekDays[6].dateStr, true, true).filter(t => !t.deletedAt).toArray(),
+        [weekDays[0].dateStr, weekDays[6].dateStr]
+    );
+    const tasks = tasksQuery || [];
+    const isTasksLoading = tasksQuery === undefined;
+
+    const weekEvents = useLiveQuery(
+        () => db.events.where('date').between(weekDays[0].dateStr, weekDays[6].dateStr, true, true).filter(e => !e.deletedAt).toArray(),
+        [weekDays[0].dateStr, weekDays[6].dateStr]
+    ) || [];
     const monthPlans = useLiveQuery(() => db.monthPlans.where('month').equals(new Date().toISOString().slice(0, 7)).toArray()) || [];
     const allNotes = useLiveQuery(() => db.notes.filter(n => !n.deletedAt).toArray()) || [];
+
+    const filteredTasks = tasks.filter(t => t.title.toLowerCase().includes(searchQuery.toLowerCase()));
+    const filteredEvents = weekEvents.filter(e => e.title.toLowerCase().includes(searchQuery.toLowerCase()));
 
     const addTask = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -86,15 +101,16 @@ export default function WeekPage() {
             title: newTitle.trim(), date: selectedDate, isDone: false, priority: 'med', importance: 'med', isFocus: false,
             pomodoroDone: 0, pomodoroPlan: pomodoroPlan, monthPlanId: selectedPlanId ? String(selectedPlanId) : undefined
         });
-        syncData().catch(console.error);
+        scheduleSync();
         setNewTitle(''); setSelectedPlanId(''); setPomodoroPlan(1);
+        taskInputRef.current?.focus();
     };
 
     const toggleTask = async (e: React.MouseEvent, task: Task) => {
         e.stopPropagation();
         if (!task.id) return;
         await db.tasks.update(task.id, { isDone: !task.isDone, updatedAt: Date.now() });
-        syncData().catch(console.error);
+        scheduleSync();
     };
 
     const handleDeleteTaskClick = (e: React.MouseEvent, task: Task) => {
@@ -109,7 +125,7 @@ export default function WeekPage() {
         } else {
             await db.tasks.update(taskToDelete.id, { deletedAt: Date.now(), updatedAt: Date.now() });
         }
-        syncData().catch(console.error);
+        scheduleSync();
 
         const deletedTask = taskToDelete;
         setTaskToDelete(null);
@@ -123,7 +139,7 @@ export default function WeekPage() {
                 } else {
                     await db.tasks.update(deletedTask.id, { deletedAt: undefined, updatedAt: Date.now() });
                 }
-                syncData().catch(console.error);
+                scheduleSync();
                 setToast({ visible: false, message: '', onUndo: undefined });
             }
         });
@@ -136,7 +152,7 @@ export default function WeekPage() {
         for (const t of tasksToDelete) {
             await db.tasks.update(t.id, { deletedAt: Date.now(), updatedAt: Date.now() });
         }
-        syncData().catch(console.error);
+        scheduleSync();
         setTaskToDelete(null);
     };
 
@@ -161,14 +177,14 @@ export default function WeekPage() {
             time: newEventTime,
             updatedAt: Date.now(),
         });
-        syncData().catch(console.error);
+        scheduleSync();
         setNewEventTitle('');
         setNewEventTime('12:00');
     };
 
     const deleteEvent = async (id: string) => {
         await db.events.update(id, { deletedAt: Date.now(), updatedAt: Date.now() });
-        syncData().catch(console.error);
+        scheduleSync();
     };
 
     const handleDragStart = (e: React.DragEvent, task: Task) => {
@@ -193,28 +209,39 @@ export default function WeekPage() {
 
         if (draggingTask.date !== dateStr) {
             await db.tasks.update(draggingTask.id, { date: dateStr, updatedAt: Date.now() });
-            syncData().catch(console.error);
+            scheduleSync();
         }
         setDraggingTask(null);
     };
 
     return (
-        <div className="max-w-7xl mx-auto h-[calc(100vh-100px)] flex flex-col overflow-hidden pb-2">
+        <div className="max-w-7xl mx-auto min-h-[calc(100vh-100px)] md:h-[calc(100vh-100px)] flex flex-col md:overflow-hidden pb-2">
             <PageHeader title="Неделя" subtitle="Планируйте свои задачи по дням" />
 
             <div className="flex bg-slate-200/50 dark:bg-slate-800/50 p-1 rounded-xl mb-4 w-fit mx-auto flex-shrink-0">
                 <button
                     onClick={() => setViewMode('tasks')}
-                    className={`flex items-center gap-2 px-6 py-2 rounded-lg text-sm font-semibold transition-all ${viewMode === 'tasks' ? 'bg-white dark:bg-slate-700 shadow text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}
+                    className={`flex items-center gap-2 px-4 sm:px-6 py-2 rounded-lg text-sm font-semibold transition-all ${viewMode === 'tasks' ? 'bg-white dark:bg-slate-700 shadow text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}
                 >
                     <ListTodo className="w-4 h-4" /> Задачи
                 </button>
                 <button
                     onClick={() => setViewMode('events')}
-                    className={`flex items-center gap-2 px-6 py-2 rounded-lg text-sm font-semibold transition-all ${viewMode === 'events' ? 'bg-white dark:bg-slate-700 shadow text-orange-600 dark:text-orange-400' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}
+                    className={`flex items-center gap-2 px-4 sm:px-6 py-2 rounded-lg text-sm font-semibold transition-all ${viewMode === 'events' ? 'bg-white dark:bg-slate-700 shadow text-orange-600 dark:text-orange-400' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}
                 >
                     <CalendarDays className="w-4 h-4" /> События
                 </button>
+            </div>
+
+            <div className="relative mb-4 flex-shrink-0">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={viewMode === 'tasks' ? 'Поиск по задачам...' : 'Поиск по событиям...'}
+                    className="w-full pl-9 pr-4 py-2 bg-white/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                />
             </div>
 
             {viewMode === 'tasks' ? (
@@ -222,6 +249,7 @@ export default function WeekPage() {
                     <form onSubmit={addTask} className="flex flex-col md:flex-row gap-2 w-full">
                         <div className="w-full md:flex-1">
                             <input
+                                ref={taskInputRef}
                                 type="text"
                                 value={newTitle}
                                 onChange={(e) => {
@@ -300,131 +328,143 @@ export default function WeekPage() {
                 </div>
             )}
 
-            <div className="flex-1 grid grid-cols-1 md:grid-cols-7 gap-3 min-h-0 overflow-x-hidden">
-                {weekDays.map((day) => {
-                    const priorityOrder = { high: 0, med: 1, low: 2 };
-                    const dayTasks = tasks
-                        .filter(t => t.date === day.dateStr && !t.isOccurrenceCancelled)
-                        .sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
+            {isTasksLoading && viewMode === 'tasks' ? (
+                <div className="p-4"><SkeletonList count={4} /></div>
+            ) : (
+                <div className="flex-1 grid grid-cols-1 md:grid-cols-7 gap-3 md:min-h-0 md:overflow-hidden">
+                    {weekDays.map((day) => {
+                        const priorityOrder = { high: 0, med: 1, low: 2 };
+                        const dayTasks = filteredTasks
+                            .filter(t => t.date === day.dateStr && !t.isOccurrenceCancelled)
+                            .sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
 
-                    const dayEvents = weekEvents
-                        .filter(e => e.date === day.dateStr)
-                        .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+                        const dayEvents = filteredEvents
+                            .filter(e => e.date === day.dateStr)
+                            .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 
-                    return (
-                        <div
-                            key={day.dateStr}
-                            className={`flex flex-col rounded-2xl h-full min-h-0 min-w-0 transition-colors ${day.isToday ? 'bg-indigo-50/50 dark:bg-indigo-900/10 border border-indigo-200 dark:border-indigo-800/50' :
-                                dragOverDay === day.dateStr ? 'bg-indigo-50 dark:bg-indigo-900/30 border-2 border-indigo-400' :
-                                    'bg-slate-50/50 dark:bg-slate-900/30 border border-slate-200/60 dark:border-slate-800'
-                                }`}
-                            onDragOver={(e) => handleDragOver(e, day.dateStr)}
-                            onDragLeave={handleDragLeave}
-                            onDrop={(e) => handleDrop(e, day.dateStr)}
-                        >
-                            <div className={`p-3 text-center border-b flex md:flex-col items-center justify-center gap-2 md:gap-1 flex-shrink-0 ${day.isToday ? 'border-indigo-200 dark:border-indigo-800/50' : 'border-slate-200/60 dark:border-slate-800'}`}>
-                                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{day.dayName}</div>
-                                <div className={`text-xl md:text-2xl font-bold ${day.isToday ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-900 dark:text-white'}`}>{day.dayNumber}</div>
-                            </div>
+                        return (
+                            <div
+                                key={day.dateStr}
+                                className={`flex flex-col rounded-2xl min-h-[140px] md:h-full md:min-h-0 min-w-0 transition-colors ${day.isToday ? 'bg-indigo-50/50 dark:bg-indigo-900/10 border border-indigo-200 dark:border-indigo-800/50' :
+                                    dragOverDay === day.dateStr ? 'bg-indigo-50 dark:bg-indigo-900/30 border-2 border-indigo-400' :
+                                        'bg-slate-50/50 dark:bg-slate-900/30 border border-slate-200/60 dark:border-slate-800'
+                                    }`}
+                                onDragOver={(e) => handleDragOver(e, day.dateStr)}
+                                onDragLeave={handleDragLeave}
+                                onDrop={(e) => handleDrop(e, day.dateStr)}
+                            >
+                                <div className={`p-3 text-center border-b flex md:flex-col items-center justify-center gap-2 md:gap-1 flex-shrink-0 ${day.isToday ? 'border-indigo-200 dark:border-indigo-800/50' : 'border-slate-200/60 dark:border-slate-800'}`}>
+                                    <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{day.dayName}</div>
+                                    <div className={`text-xl md:text-2xl font-bold ${day.isToday ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-900 dark:text-white'}`}>{day.dayNumber}</div>
+                                </div>
 
-                            <div className="flex-1 overflow-y-auto overflow-x-hidden p-2 custom-scrollbar min-h-0">
-
-                                {viewMode === 'events' && (
-                                    <div className="space-y-2">
-                                        {dayEvents.length === 0 ? (
-                                            <div className="h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 py-10">
-                                                <CalendarDays className="w-8 h-8 mb-1 opacity-60" />
-                                                <span className="text-xs">Нет событий</span>
-                                            </div>
-                                        ) : (
-                                            dayEvents.map(event => {
-                                                const note = allNotes.find(n => n.eventId === event.id);
-                                                return (
-                                                    <div
-                                                        key={event.id}
-                                                        onClick={() => setEditingEvent(event)}
-                                                        className="flex flex-col p-2 bg-orange-100/80 dark:bg-orange-900/30 border border-orange-200 dark:border-orange-800/50 rounded-lg shadow-sm cursor-pointer hover:shadow-md transition-all break-words"
-                                                    >
-                                                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-orange-700 dark:text-orange-300 mb-0.5">
-                                                            <Clock className="w-3 h-3 flex-shrink-0" />
-                                                            {event.time || 'Весь день'}
-                                                        </div>
-                                                        <div className="text-xs font-medium text-slate-800 dark:text-slate-100 break-words">
-                                                            {event.title}
-                                                        </div>
-                                                        {note && (
-                                                            <div className="mt-1.5 text-[9px] text-slate-600 dark:text-slate-400 bg-white/50 dark:bg-black/20 p-1.5 rounded-md flex items-start gap-1">
-                                                                <FileText className="w-2.5 h-2.5 mt-0.5 flex-shrink-0" />
-                                                                <span className="line-clamp-2">{note.content}</span>
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                );
-                                            })
-                                        )}
-                                    </div>
-                                )}
-
-                                {viewMode === 'tasks' && (
-                                    <div className="space-y-2">
-                                        {dayTasks.length === 0 ? (
-                                            <div className="h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 py-10">
-                                                <Inbox className="w-8 h-8 mb-1 opacity-60" />
-                                                <span className="text-xs">Пусто</span>
-                                            </div>
-                                        ) : (
-                                            dayTasks.map(task => {
-                                                const planTitle = getPlanTitle(task.monthPlanId);
-
-                                                const priorityClasses = task.isDone
-                                                    ? 'opacity-50 bg-slate-100 dark:bg-slate-800/50 border-transparent'
-                                                    : task.priority === 'high' ? 'bg-white dark:bg-slate-800 border-l-4 border-l-red-500 shadow-sm hover:shadow-md' :
-                                                        task.priority === 'med' ? 'bg-white dark:bg-slate-800 border-l-4 border-l-orange-500 shadow-sm hover:shadow-md' :
-                                                            'bg-white dark:bg-slate-800 border-l-4 border-l-emerald-500 shadow-sm hover:shadow-md';
-
-                                                return (
-                                                    <div
-                                                        key={task.id}
-                                                        draggable
-                                                        onDragStart={(e) => handleDragStart(e, task)}
-                                                        onClick={() => setEditingTask(task)}
-                                                        className={`p-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 cursor-grab active:cursor-grabbing transition-all group relative break-words ${priorityClasses} ${draggingTask?.id === task.id ? 'opacity-50' : ''}`}
-                                                    >
-                                                        <div className="flex items-start gap-2">
-                                                            <button onClick={(e) => toggleTask(e, task)} className="mt-0.5 flex-shrink-0 text-slate-400 hover:text-indigo-500 transition-colors">
-                                                                {task.isDone ? <CheckCircle2 className="w-4 h-4 text-indigo-500 fill-indigo-100 dark:fill-indigo-900/30" /> : <Circle className="w-4 h-4" />}
-                                                            </button>
-
-                                                            <span className={`font-medium leading-snug break-words flex-1 pr-6 ${task.isDone ? 'line-through text-slate-500 dark:text-slate-400' : 'text-slate-800 dark:text-slate-100'}`}>
-                                                                {task.title}
-                                                                {task.seriesId && <span className="ml-1 text-blue-500 text-xs" title="Повторяющаяся">🔁</span>}
-                                                            </span>
-                                                        </div>
-
-                                                        {planTitle && (
-                                                            <div className="mt-1.5 text-[9px] text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-1.5 py-0.5 rounded-md truncate w-fit font-medium">
-                                                                📅 {planTitle}
-                                                            </div>
-                                                        )}
-
-                                                        <button
-                                                            onClick={(e) => handleDeleteTaskClick(e, task)}
-                                                            className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 transition-all p-1.5 bg-white/80 dark:bg-slate-800/80 rounded-md shadow-sm"
-                                                            title="Удалить"
+                                <div className="flex-1 p-2 min-h-0 md:overflow-y-auto md:custom-scrollbar">
+                                    {viewMode === 'events' && (
+                                        <div className="space-y-2">
+                                            {dayEvents.length === 0 ? (
+                                                <div className="h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 py-10">
+                                                    <CalendarDays className="w-8 h-8 mb-1 opacity-60" />
+                                                    <span className="text-xs">Нет событий</span>
+                                                </div>
+                                            ) : (
+                                                dayEvents.map(event => {
+                                                    const note = allNotes.find(n => n.eventId === event.id);
+                                                    return (
+                                                        <div
+                                                            key={event.id}
+                                                            onClick={() => setEditingEvent(event)}
+                                                            className="card-hover flex flex-col p-2 bg-orange-100/80 dark:bg-orange-900/30 border border-orange-200 dark:border-orange-800/50 rounded-lg shadow-sm cursor-pointer break-words"
                                                         >
-                                                            <Trash2 className="w-4 h-4" />
-                                                        </button>
-                                                    </div>
-                                                );
-                                            })
-                                        )}
-                                    </div>
-                                )}
+                                                            <div className="flex items-center gap-1.5 text-[10px] font-bold text-orange-700 dark:text-orange-300 mb-0.5">
+                                                                <Clock className="w-3 h-3 flex-shrink-0" />
+                                                                {event.time || 'Весь день'}
+                                                            </div>
+                                                            <div className="text-xs font-medium text-slate-800 dark:text-slate-100 break-words">
+                                                                {event.title}
+                                                            </div>
+                                                            {note && (
+                                                                <div className="mt-1.5 text-[9px] text-slate-600 dark:text-slate-400 bg-white/50 dark:bg-black/20 p-1.5 rounded-md flex items-start gap-1">
+                                                                    <FileText className="w-2.5 h-2.5 mt-0.5 flex-shrink-0" />
+                                                                    <span className="line-clamp-2">{note.content}</span>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {viewMode === 'tasks' && (
+                                        <div className="space-y-2">
+                                            {dayTasks.length === 0 ? (
+                                                <div className="h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 py-10">
+                                                    <Inbox className="w-8 h-8 mb-1 opacity-60" />
+                                                    <span className="text-xs">Пусто</span>
+                                                </div>
+                                            ) : (
+                                                dayTasks.map(task => {
+                                                    const planTitle = getPlanTitle(task.monthPlanId);
+
+                                                    const priorityClasses = task.isDone
+                                                        ? 'opacity-50 bg-slate-100 dark:bg-slate-800/50 border-transparent'
+                                                        : task.priority === 'high' ? 'bg-white dark:bg-slate-800 border-l-4 border-l-red-500 shadow-sm hover:shadow-md' :
+                                                            task.priority === 'med' ? 'bg-white dark:bg-slate-800 border-l-4 border-l-orange-500 shadow-sm hover:shadow-md' :
+                                                                'bg-white dark:bg-slate-800 border-l-4 border-l-emerald-500 shadow-sm hover:shadow-md';
+
+                                                    return (
+                                                        <div
+                                                            key={task.id}
+                                                            draggable
+                                                            onDragStart={(e) => handleDragStart(e, task)}
+                                                            onClick={() => setEditingTask(task)}
+                                                            className={`p-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 cursor-grab active:cursor-grabbing transition-all group relative break-words card-hover ${priorityClasses} ${draggingTask?.id === task.id ? 'opacity-50' : ''}`}
+                                                        >
+                                                            <div className="flex items-start gap-2">
+                                                                <button
+                                                                    onClick={(e) => toggleTask(e, task)}
+                                                                    aria-label={task.isDone ? 'Отметить невыполненной' : 'Отметить выполненной'}
+                                                                    className="mt-0.5 flex-shrink-0 text-slate-400 hover:text-indigo-500 transition-colors"
+                                                                >
+                                                                    {task.isDone ? <CheckCircle2 className="w-4 h-4 text-indigo-500 fill-indigo-100 dark:fill-indigo-900/30" /> : <Circle className="w-4 h-4" />}
+                                                                </button>
+
+                                                                <span className={`font-medium leading-snug break-words flex-1 pr-6 ${task.isDone ? 'line-through text-slate-500 dark:text-slate-400' : 'text-slate-800 dark:text-slate-100'}`}>
+                                                                    {task.title}
+                                                                    {task.seriesId && <span className="ml-1 text-blue-500 text-xs" title="Повторяющаяся">🔁</span>}
+                                                                </span>
+                                                            </div>
+
+                                                            <div className="mt-1 text-[9px] text-slate-400">
+                                                                {formatTaskDate(task.date)}
+                                                            </div>
+
+                                                            {planTitle && (
+                                                                <div className="mt-1.5 text-[9px] text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-1.5 py-0.5 rounded-md truncate w-fit font-medium">
+                                                                    📅 {planTitle}
+                                                                </div>
+                                                            )}
+
+                                                            <button
+                                                                onClick={(e) => handleDeleteTaskClick(e, task)}
+                                                                aria-label="Удалить задачу"
+                                                                className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 transition-all p-1.5 bg-white/80 dark:bg-slate-800/80 rounded-md shadow-sm"
+                                                                title="Удалить"
+                                                            >
+                                                                <Trash2 className="w-4 h-4" />
+                                                            </button>
+                                                        </div>
+                                                    );
+                                                })
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
-                        </div>
-                    );
-                })}
-            </div>
+                        );
+                    })}
+                </div>
+            )}
 
             <TaskEditModal
                 task={editingTask}

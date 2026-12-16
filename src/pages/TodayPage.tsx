@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Task, type Event } from '../db/schema';
 import { createTask, updateTask } from '../db/dbHelpers';
 import { useTimerStore } from '../stores/timerStore';
-import { syncData } from '../sync/syncEngine';
+import { scheduleSync } from '../sync/syncEngine';
 import { supabase } from '../sync/supabaseClient';
 import EditModal from '../components/EditModal';
 import TaskEditModal from '../components/TaskEditModal';
@@ -13,7 +14,7 @@ import { PageHeader } from '../components/PageHeader';
 import { GlassCard } from '../components/GlassCard';
 import Toast from '../components/Toast';
 import { useHotkey } from '../hooks/useHotkey';
-import { Calendar as FileText, Search, ListTodo, CalendarDays, Plus } from 'lucide-react';
+import { FileText, Search, ListTodo, CalendarDays, Plus, X, ChevronDown, ChevronUp } from 'lucide-react';
 
 const EMOJI_LIST = ['🔥', '🚀', '💡', '📚', '💻', '💪', '🎯', '📝', '☕️', '🧘', '🛠', '✅', '⚠️', '❤️', '👍', '🏆', '😀', '😎', '🤔', '😴', '🥳', '🤯', '😤', '🍎', '🍕', '🏃', '🏋️', '🚴'];
 
@@ -40,8 +41,8 @@ export default function TodayPage() {
     const [showEmoji, setShowEmoji] = useState(false);
     const [viewingImage, setViewingImage] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
+    const [isFormOpen, setIsFormOpen] = useState(false);
 
-    // Валидация
     const [taskTitleError, setTaskTitleError] = useState<string | null>(null);
     const [eventTitleError, setEventTitleError] = useState<string | null>(null);
 
@@ -54,12 +55,16 @@ export default function TodayPage() {
 
     const { setActiveTaskId, toggleTimer, isRunning, activeTaskId, stopTimer } = useTimerStore();
     const emojiPickerRef = useRef<HTMLDivElement>(null);
+    const titleInputRef = useRef<HTMLInputElement>(null);
 
     const [newEventTitle, setNewEventTitle] = useState('');
     const [newEventTime, setNewEventTime] = useState('12:00');
     const [newEventNote, setNewEventNote] = useState('');
 
     const [toast, setToast] = useState({ visible: false, message: '', onUndo: undefined as (() => void) | undefined });
+
+    const location = useLocation();
+    const navigate = useNavigate();
 
     const getDateOptions = () => {
         const today = new Date();
@@ -74,7 +79,6 @@ export default function TodayPage() {
 
     const dateOptions = getDateOptions();
 
-    // ШОРТКАТЫ 1..3 ДЛЯ ДНЕЙ
     useHotkey('1', () => setSelectedDate(dateOptions[0].value));
     useHotkey('2', () => setSelectedDate(dateOptions[1].value));
     useHotkey('3', () => setSelectedDate(dateOptions[2].value));
@@ -98,6 +102,21 @@ export default function TodayPage() {
         () => db.events.where('date').equals(selectedDate).filter(e => !e.deletedAt).toArray(),
         [selectedDate]
     ) || [];
+
+    useEffect(() => {
+        const state = location.state as { editTaskId?: string; editEventId?: string } | null;
+        if (!state) return;
+
+        if (state.editTaskId) {
+            const task = tasks.find(t => t.id === state.editTaskId);
+            if (task) setEditingTask(task);
+        }
+        if (state.editEventId) {
+            const event = dayEvents.find(e => e.id === state.editEventId);
+            if (event) setEditingEvent(event);
+        }
+        navigate(location.pathname, { replace: true, state: null });
+    }, [location.state, tasks, dayEvents, navigate, location.pathname]);
 
     const filteredTasks = tasks.filter(t => t.title.toLowerCase().includes(searchQuery.toLowerCase()));
     const filteredEvents = dayEvents.filter(e => e.title.toLowerCase().includes(searchQuery.toLowerCase()));
@@ -168,7 +187,7 @@ export default function TodayPage() {
             });
         }
 
-        syncData().catch(console.error);
+        scheduleSync();
 
         setNewTitle('');
         setNewNotes('');
@@ -176,8 +195,10 @@ export default function TodayPage() {
         setPomodoroPlan(1);
         setImageFile(null);
         setShowEmoji(false);
+        setIsFormOpen(false);
         const fileInput = document.getElementById('file-upload') as HTMLInputElement;
         if (fileInput) fileInput.value = '';
+        titleInputRef.current?.focus();
     };
 
     const addEvent = async (e: React.FormEvent) => {
@@ -211,15 +232,16 @@ export default function TodayPage() {
             });
         }
 
-        syncData().catch(console.error);
+        scheduleSync();
         setNewEventTitle('');
         setNewEventTime('12:00');
         setNewEventNote('');
+        setIsFormOpen(false);
     };
 
     const toggleTask = async (task: Task) => {
         await updateTask(task.id, { isDone: !task.isDone });
-        syncData().catch(console.error);
+        scheduleSync();
     };
 
     const toggleFocus = async (task: Task) => {
@@ -229,7 +251,7 @@ export default function TodayPage() {
             return;
         }
         await updateTask(task.id, { isFocus: !task.isFocus });
-        syncData().catch(console.error);
+        scheduleSync();
     };
 
     const startPomodoro = (task: Task) => {
@@ -247,7 +269,7 @@ export default function TodayPage() {
         for (const note of relatedNotes) {
             await db.notes.update(note.id, { deletedAt: Date.now(), updatedAt: Date.now() });
         }
-        syncData().catch(console.error);
+        scheduleSync();
 
         setToast({
             visible: true,
@@ -257,7 +279,7 @@ export default function TodayPage() {
                 for (const note of relatedNotes) {
                     await db.notes.update(note.id, { deletedAt: undefined, updatedAt: Date.now() });
                 }
-                syncData().catch(console.error);
+                scheduleSync();
                 setToast({ visible: false, message: '', onUndo: undefined });
             }
         });
@@ -265,20 +287,20 @@ export default function TodayPage() {
 
     const deleteEvent = async (id: string) => {
         await db.events.update(id, { deletedAt: Date.now(), updatedAt: Date.now() });
-        syncData().catch(console.error);
+        scheduleSync();
     };
 
     return (
-        <div className="max-w-5xl mx-auto h-[calc(100vh-100px)] flex flex-col overflow-hidden">
+        <div className="max-w-5xl mx-auto min-h-[calc(100vh-100px)] flex flex-col">
             <PageHeader
                 title={dateOptions.find(o => o.value === selectedDate)?.label || selectedDate}
                 rightContent={
-                    <div className="flex bg-slate-200/50 dark:bg-slate-800/50 p-1 rounded-xl transition-colors backdrop-blur-md">
+                    <div className="flex bg-slate-200/50 dark:bg-slate-800/50 p-1 rounded-xl transition-colors backdrop-blur-md overflow-x-auto no-scrollbar max-w-full">
                         {dateOptions.map(option => (
                             <button
                                 key={option.value}
                                 onClick={() => setSelectedDate(option.value)}
-                                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${selectedDate === option.value
+                                className={`px-2 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${selectedDate === option.value
                                     ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white'
                                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                                     }`}
@@ -293,23 +315,39 @@ export default function TodayPage() {
             <div className="flex bg-slate-200/50 dark:bg-slate-800/50 p-1 rounded-xl mb-4 w-fit mx-auto flex-shrink-0">
                 <button
                     onClick={() => setViewMode('tasks')}
-                    className={`flex items-center gap-2 px-6 py-2 rounded-lg text-sm font-semibold transition-all ${viewMode === 'tasks' ? 'bg-white dark:bg-slate-700 shadow text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}
+                    className={`flex items-center gap-2 px-4 sm:px-6 py-2 rounded-lg text-sm font-semibold transition-all ${viewMode === 'tasks' ? 'bg-white dark:bg-slate-700 shadow text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}
                 >
                     <ListTodo className="w-4 h-4" /> Задачи
                 </button>
                 <button
                     onClick={() => setViewMode('events')}
-                    className={`flex items-center gap-2 px-6 py-2 rounded-lg text-sm font-semibold transition-all ${viewMode === 'events' ? 'bg-white dark:bg-slate-700 shadow text-orange-600 dark:text-orange-400' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}
+                    className={`flex items-center gap-2 px-4 sm:px-6 py-2 rounded-lg text-sm font-semibold transition-all ${viewMode === 'events' ? 'bg-white dark:bg-slate-700 shadow text-orange-600 dark:text-orange-400' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}
                 >
                     <CalendarDays className="w-4 h-4" /> События
                 </button>
             </div>
 
+            {/* Кнопка-переключатель формы на мобиле */}
+            <div className="md:hidden mb-3">
+                <button
+                    onClick={() => setIsFormOpen(!isFormOpen)}
+                    aria-expanded={isFormOpen}
+                    className="w-full flex items-center justify-between px-4 py-3 bg-indigo-600 text-white rounded-xl font-semibold shadow-sm hover:bg-indigo-700 transition-colors"
+                >
+                    <span className="flex items-center gap-2">
+                        <Plus className="w-4 h-4" />
+                        {viewMode === 'tasks' ? 'Добавить задачу' : 'Добавить событие'}
+                    </span>
+                    {isFormOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </button>
+            </div>
+
             {viewMode === 'tasks' ? (
-                <form onSubmit={addTask} className="flex flex-col gap-3 mb-6 bg-white/80 dark:bg-slate-800/80 backdrop-blur-md p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors flex-shrink-0">
+                <form onSubmit={addTask} className={`${isFormOpen ? 'flex' : 'hidden'} md:flex flex-col gap-3 mb-6 bg-white/80 dark:bg-slate-800/80 backdrop-blur-md p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors flex-shrink-0`}>
                     <div className="flex flex-col sm:flex-row gap-3">
                         <div className="relative flex-1 flex w-full" ref={emojiPickerRef}>
                             <input
+                                ref={titleInputRef}
                                 type="text"
                                 value={newTitle}
                                 onChange={(e) => {
@@ -321,7 +359,7 @@ export default function TodayPage() {
                                 placeholder="Что нужно сделать?"
                                 className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 pr-10 text-base sm:text-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 ${taskTitleError ? 'border-red-400 dark:border-red-500 focus:ring-red-500/50' : 'border-slate-300 dark:border-slate-600 focus:ring-indigo-500/50'}`}
                             />
-                            <button type="button" onClick={() => setShowEmoji(!showEmoji)} className="absolute right-3 top-1/2 -translate-y-1/2 text-2xl hover:scale-110 transition-transform">😀</button>
+                            <button type="button" onClick={() => setShowEmoji(!showEmoji)} aria-label="Выбрать эмодзи" className="absolute right-3 top-1/2 -translate-y-1/2 text-2xl hover:scale-110 transition-transform">😀</button>
 
                             {showEmoji && (
                                 <div className="absolute top-full left-0 mt-2 p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl z-20 w-72 grid grid-cols-6 gap-1 max-h-64 overflow-y-auto">
@@ -331,6 +369,11 @@ export default function TodayPage() {
                                         </button>
                                     ))}
                                 </div>
+                            )}
+                            {newTitle.length > 150 && (
+                                <span className={`absolute -bottom-5 right-2 text-[10px] ${newTitle.length > MAX_TITLE_LENGTH ? 'text-red-500' : 'text-slate-400'}`}>
+                                    {newTitle.length}/{MAX_TITLE_LENGTH}
+                                </span>
                             )}
                         </div>
 
@@ -378,7 +421,7 @@ export default function TodayPage() {
                     </div>
                 </form>
             ) : (
-                <GlassCard className="flex flex-col gap-2 mb-6 p-4 flex-shrink-0">
+                <GlassCard className={`${isFormOpen ? 'flex' : 'hidden'} md:flex flex-col gap-2 mb-6 p-4 flex-shrink-0`}>
                     <form onSubmit={addEvent} className="flex flex-col gap-2 w-full">
                         <div className="flex flex-col md:flex-row gap-2">
                             <input
@@ -417,17 +460,26 @@ export default function TodayPage() {
             )}
 
             <div className="relative mb-6 flex-shrink-0">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 pointer-events-none z-10" />
                 <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={viewMode === 'tasks' ? "Поиск по задачам..." : "Поиск по событиям..."}
-                    className="w-full pl-10 pr-4 py-2.5 bg-white/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50 backdrop-blur-md shadow-sm text-slate-900 dark:text-white placeholder-slate-400 transition-all"
+                    className="w-full pl-10 pr-10 py-2.5 bg-white/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50 backdrop-blur-md shadow-sm text-slate-900 dark:text-white placeholder-slate-400 transition-all"
                 />
+                {searchQuery && (
+                    <button
+                        onClick={() => setSearchQuery('')}
+                        aria-label="Очистить поиск"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 z-10"
+                    >
+                        <X className="w-4 h-4" />
+                    </button>
+                )}
             </div>
 
-            <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 pb-4">
+            <div className="flex-1">
                 {viewMode === 'tasks' ? (
                     isTasksLoading ? (
                         <TaskList
@@ -446,9 +498,18 @@ export default function TodayPage() {
                         />
                     ) : filteredTasks.length === 0 ? (
                         <div className="text-center py-20 bg-white/50 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700 border-dashed transition-colors bg-dots">
+                            <div className="text-6xl mb-4 opacity-80">☕️</div>
                             <p className="text-slate-400 dark:text-slate-500 text-lg">
-                                {searchQuery ? 'Ничего не найдено' : 'На этот день задач нет. Самое время отдохнуть! ☕️'}
+                                {searchQuery ? 'Ничего не найдено' : 'На этот день задач нет. Самое время отдохнуть!'}
                             </p>
+                            {!searchQuery && (
+                                <button
+                                    onClick={() => { setIsFormOpen(true); titleInputRef.current?.focus(); }}
+                                    className="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-medium hover:bg-indigo-700 transition-colors"
+                                >
+                                    + Добавить задачу
+                                </button>
+                            )}
                         </div>
                     ) : (
                         <TaskList
@@ -480,7 +541,7 @@ export default function TodayPage() {
                                     <div
                                         key={event.id}
                                         onClick={() => setEditingEvent(event)}
-                                        className="flex flex-col p-4 bg-orange-50/80 dark:bg-orange-900/20 border border-orange-100 dark:border-orange-800/50 rounded-xl shadow-sm transition-all hover:shadow-md cursor-pointer mb-2"
+                                        className="card-hover flex flex-col p-4 bg-orange-50/80 dark:bg-orange-900/20 border border-orange-100 dark:border-orange-800/50 rounded-xl shadow-sm cursor-pointer mb-2"
                                     >
                                         <div className="flex items-center gap-4">
                                             <div className="flex items-center justify-center bg-orange-100 dark:bg-orange-900/50 text-orange-700 dark:text-orange-300 font-bold font-mono text-sm px-3 py-1.5 rounded-lg min-w-[60px]">
@@ -507,7 +568,7 @@ export default function TodayPage() {
             {viewingImage && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/90 p-4 backdrop-blur-sm cursor-zoom-out" onClick={() => setViewingImage(null)}>
                     <img src={viewingImage} alt="Просмотр" className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl cursor-default" onClick={(e) => e.stopPropagation()} />
-                    <button onClick={() => setViewingImage(null)} className="absolute top-6 right-8 text-white/70 hover:text-white text-5xl transition-colors">&times;</button>
+                    <button onClick={() => setViewingImage(null)} aria-label="Закрыть просмотр" className="absolute top-6 right-8 text-white/70 hover:text-white text-5xl transition-colors">&times;</button>
                 </div>
             )}
 

@@ -30,17 +30,18 @@ export default defineConfig({
       },
     })
   ],
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          react: ['react', 'react-dom', 'react-router-dom'],
-          charts: ['recharts'],
-          db: ['dexie', 'dexie-react-hooks'],
-          supabase: ['@supabase/supabase-js'],
-          icons: ['lucide-react'],
-        },
+ build: {
+  chunkSizeWarningLimit: 600,
+  rollupOptions: {
+    output: {
+      manualChunks: {
+        react: ['react', 'react-dom', 'react-router-dom'],
+        charts: ['recharts'],
+        db: ['dexie', 'dexie-react-hooks'],
+        supabase: ['@supabase/supabase-js'],
+        vendor: ['zustand'],
       },
     },
   },
+},
 })

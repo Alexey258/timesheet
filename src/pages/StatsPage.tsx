@@ -101,7 +101,6 @@ export default function StatsPage() {
         return null;
     };
 
-    // Кастомная точка для клика
     const CustomDot = (props: any) => {
         const { cx, cy, payload } = props;
         return (
@@ -123,58 +122,64 @@ export default function StatsPage() {
             <PageHeader
                 title="Статистика"
                 rightContent={
-                    <div className="flex gap-2 bg-slate-200/50 dark:bg-slate-800/50 p-1 rounded-xl backdrop-blur-md">
-                        <button onClick={() => { setPeriod('day'); setSelectedDateStr(null); }} className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${period === 'day' ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}`}>День</button>
-                        <button onClick={() => { setPeriod('week'); setSelectedDateStr(null); }} className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${period === 'week' ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}`}>Неделя</button>
-                        <button onClick={() => { setPeriod('month'); setSelectedDateStr(null); }} className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${period === 'month' ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}`}>Месяц</button>
-                        <button onClick={() => { setPeriod('year'); setSelectedDateStr(null); }} className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${period === 'year' ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}`}>Год</button>
+                    <div className="flex gap-1 bg-slate-200/50 dark:bg-slate-800/50 p-1 rounded-xl backdrop-blur-md overflow-x-auto no-scrollbar max-w-full">
+                        {(['day', 'week', 'month', 'year'] as Period[]).map(p => (
+                            <button
+                                key={p}
+                                onClick={() => { setPeriod(p); setSelectedDateStr(null); }}
+                                className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${period === p ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}`}
+                            >
+                                {p === 'day' ? 'День' : p === 'week' ? 'Неделя' : p === 'month' ? 'Месяц' : 'Год'}
+                            </button>
+                        ))}
                     </div>
                 }
             />
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-                <GlassCard className="p-6 flex flex-col items-center justify-center">
-                    <span className="text-3xl mb-1">🍅</span>
-                    <span className="text-2xl font-bold text-slate-800 dark:text-white">{totalPomodoros}</span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Помидоров</span>
+            {/* Метрики: на мобиле 3 в ряд, компактно */}
+            <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-6">
+                <GlassCard className="p-3 sm:p-6 flex flex-col items-center justify-center">
+                    <span className="text-2xl sm:text-3xl mb-1">🍅</span>
+                    <span className="text-lg sm:text-2xl font-bold text-slate-800 dark:text-white">{totalPomodoros}</span>
+                    <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium">Помидоров</span>
                 </GlassCard>
-                <GlassCard className="p-6 flex flex-col items-center justify-center">
-                    <span className="text-3xl mb-1">⏱</span>
-                    <span className="text-2xl font-bold text-slate-800 dark:text-white">{totalTimeDisplay}</span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">В фокусе</span>
+                <GlassCard className="p-3 sm:p-6 flex flex-col items-center justify-center">
+                    <span className="text-2xl sm:text-3xl mb-1">⏱</span>
+                    <span className="text-lg sm:text-2xl font-bold text-slate-800 dark:text-white">{totalTimeDisplay}</span>
+                    <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium">В фокусе</span>
                 </GlassCard>
-                <GlassCard className="p-6 flex flex-col items-center justify-center">
-                    <span className="text-3xl mb-1">✅</span>
-                    <span className="text-2xl font-bold text-slate-800 dark:text-white">{totalTasks}</span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Задач</span>
+                <GlassCard className="p-3 sm:p-6 flex flex-col items-center justify-center">
+                    <span className="text-2xl sm:text-3xl mb-1">✅</span>
+                    <span className="text-lg sm:text-2xl font-bold text-slate-800 dark:text-white">{totalTasks}</span>
+                    <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium">Задач</span>
                 </GlassCard>
             </div>
 
-            <GlassCard className="p-6 mb-6">
-                <div className="flex justify-between items-center mb-6">
-                    <h2 className="text-lg font-bold text-slate-800 dark:text-white">Активность</h2>
-                    <div className="flex gap-1 bg-slate-100/50 dark:bg-slate-900/50 p-1 rounded-lg">
+            <GlassCard className="p-4 sm:p-6 mb-6">
+                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-4 sm:mb-6 gap-2">
+                    <h2 className="text-base sm:text-lg font-bold text-slate-800 dark:text-white">Активность</h2>
+                    <div className="flex gap-1 bg-slate-100/50 dark:bg-slate-900/50 p-1 rounded-lg w-fit">
                         <button onClick={() => setChartType('bar')} className={`px-3 py-1 rounded text-xs font-medium transition-colors ${chartType === 'bar' ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>Столбцы</button>
                         <button onClick={() => setChartType('line')} className={`px-3 py-1 rounded text-xs font-medium transition-colors ${chartType === 'line' ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>График</button>
                     </div>
                 </div>
 
-                <div className="h-72 w-full">
+                <div className="h-56 sm:h-72 w-full">
                     <ResponsiveContainer width="100%" height="100%">
                         {chartType === 'bar' ? (
                             <BarChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#334155" strokeOpacity={0.2} />
-                                <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                                <YAxis tick={{ fontSize: 12, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                                <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} interval={period === 'month' ? 4 : 0} />
+                                <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
                                 <Tooltip cursor={{ fill: 'transparent' }} content={<CustomTooltip />} />
-                                <Bar dataKey="помидоры" fill="#f43f5e" radius={[4, 4, 0, 0]} name="Помидоры" barSize={40} onClick={(data: any) => setSelectedDateStr(data?.dateStr || null)} style={{ cursor: 'pointer' }} />
-                                <Bar dataKey="задачи" fill="#8b5cf6" radius={[4, 4, 0, 0]} name="Задачи" barSize={40} onClick={(data: any) => setSelectedDateStr(data?.dateStr || null)} style={{ cursor: 'pointer' }} />
+                                <Bar dataKey="помидоры" fill="#f43f5e" radius={[4, 4, 0, 0]} name="Помидоры" barSize={period === 'month' ? 8 : 24} onClick={(data: any) => setSelectedDateStr(data?.dateStr || null)} style={{ cursor: 'pointer' }} />
+                                <Bar dataKey="задачи" fill="#8b5cf6" radius={[4, 4, 0, 0]} name="Задачи" barSize={period === 'month' ? 8 : 24} onClick={(data: any) => setSelectedDateStr(data?.dateStr || null)} style={{ cursor: 'pointer' }} />
                             </BarChart>
                         ) : (
                             <LineChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#334155" strokeOpacity={0.2} />
-                                <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                                <YAxis tick={{ fontSize: 12, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                                <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} interval={period === 'month' ? 4 : 0} />
+                                <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
                                 <Tooltip content={<CustomTooltip />} />
                                 <Line
                                     type="monotone"
@@ -205,9 +210,9 @@ export default function StatsPage() {
             </GlassCard>
 
             {selectedDateStr && (
-                <GlassCard className="p-6 animate-in slide-in-from-bottom-4 fade-in duration-300">
+                <GlassCard className="p-4 sm:p-6 animate-in slide-in-from-bottom-4 fade-in duration-300">
                     <div className="flex items-center justify-between mb-4">
-                        <h2 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                        <h2 className="text-base sm:text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
                             <Calendar className="w-5 h-5 text-indigo-500" />
                             Задачи за {selectedDateStr.split('-').reverse().join('.')}
                         </h2>
@@ -219,14 +224,14 @@ export default function StatsPage() {
                     {selectedDayTasks && selectedDayTasks.length > 0 ? (
                         <div className="space-y-2">
                             {selectedDayTasks.map(task => (
-                                <div key={task.id} className="flex items-center justify-between p-3 bg-white/50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
-                                    <div className="flex items-center gap-3">
-                                        <CheckCircle2 className={`w-5 h-5 ${task.isDone ? 'text-emerald-500' : 'text-slate-300'}`} />
-                                        <span className={`font-medium ${task.isDone ? 'line-through text-slate-500' : 'text-slate-700 dark:text-slate-200'}`}>
+                                <div key={task.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3 bg-white/50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <CheckCircle2 className={`w-5 h-5 flex-shrink-0 ${task.isDone ? 'text-emerald-500' : 'text-slate-300'}`} />
+                                        <span className={`font-medium truncate ${task.isDone ? 'line-through text-slate-500' : 'text-slate-700 dark:text-slate-200'}`}>
                                             {task.title}
                                         </span>
                                     </div>
-                                    <div className="flex items-center gap-2 text-sm font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 px-3 py-1 rounded-lg">
+                                    <div className="flex items-center gap-2 text-sm font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 px-3 py-1 rounded-lg w-fit">
                                         <Clock className="w-4 h-4" />
                                         {task.timeSpent > 0 ? `${task.timeSpent} мин` : 'Без таймера'}
                                     </div>

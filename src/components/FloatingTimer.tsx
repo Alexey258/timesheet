@@ -15,14 +15,16 @@ export default function FloatingTimer() {
     const currentPosRef = useRef({ right: 24, bottom: 24 });
 
     useEffect(() => {
-        const handleMouseMove = (e: MouseEvent) => {
+        const handlePointerMove = (e: PointerEvent) => {
             if (!isDragging || !dragRef.current) return;
 
             const newRight = window.innerWidth - e.clientX - (dragRef.current.offsetWidth - offsetRef.current.x);
             const newBottom = window.innerHeight - e.clientY - (dragRef.current.offsetHeight - offsetRef.current.y);
 
             const clampedRight = Math.max(10, Math.min(newRight, window.innerWidth - 100));
-            const clampedBottom = Math.max(10, Math.min(newBottom, window.innerHeight - 60));
+            // На мобиле не опускаем ниже нижней таб-панели (~64px + safe area)
+            const minBottom = window.innerWidth < 768 ? 80 : 10;
+            const clampedBottom = Math.max(minBottom, Math.min(newBottom, window.innerHeight - 60));
 
             currentPosRef.current = { right: clampedRight, bottom: clampedBottom };
 
@@ -32,7 +34,7 @@ export default function FloatingTimer() {
             setHasDragged(true);
         };
 
-        const handleMouseUp = () => {
+        const handlePointerUp = () => {
             if (isDragging) {
                 setPosition(currentPosRef.current);
                 setIsDragging(false);
@@ -40,13 +42,15 @@ export default function FloatingTimer() {
         };
 
         if (isDragging) {
-            document.addEventListener('mousemove', handleMouseMove);
-            document.addEventListener('mouseup', handleMouseUp);
+            document.addEventListener('pointermove', handlePointerMove);
+            document.addEventListener('pointerup', handlePointerUp);
+            document.addEventListener('pointercancel', handlePointerUp);
         }
 
         return () => {
-            document.removeEventListener('mousemove', handleMouseMove);
-            document.removeEventListener('mouseup', handleMouseUp);
+            document.removeEventListener('pointermove', handlePointerMove);
+            document.removeEventListener('pointerup', handlePointerUp);
+            document.removeEventListener('pointercancel', handlePointerUp);
         };
     }, [isDragging]);
 
@@ -65,7 +69,7 @@ export default function FloatingTimer() {
     const seconds = timeLeft % 60;
     const formattedTime = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
 
-    const handleMouseDown = (e: React.MouseEvent) => {
+    const handlePointerDown = (e: React.PointerEvent) => {
         setIsDragging(true);
         setHasDragged(false);
         if (dragRef.current) {
@@ -75,16 +79,17 @@ export default function FloatingTimer() {
                 y: e.clientY - rect.top
             };
             currentPosRef.current = position;
+            (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
         }
     };
 
     return (
         <div
             ref={dragRef}
-            style={{ right: '24px', bottom: '24px' }}
+            style={{ right: '24px', bottom: window.innerWidth < 768 ? '88px' : '24px' }}
             className={`fixed z-50 flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-full shadow-2xl border border-slate-700 ${isDragging ? 'cursor-grabbing' : 'cursor-grab'
                 }`}
-            onMouseDown={handleMouseDown}
+            onPointerDown={handlePointerDown}
             onClick={() => {
                 if (!hasDragged) navigate('/pomodoro');
             }}
@@ -95,14 +100,16 @@ export default function FloatingTimer() {
 
             <button
                 onClick={(e) => { e.stopPropagation(); toggleTimer(); }}
-                className="ml-1 text-slate-400 hover:text-white transition-colors"
+                aria-label={isRunning ? 'Пауза' : 'Продолжить'}
+                className="ml-1 text-slate-400 hover:text-white transition-colors p-1"
             >
                 {isRunning ? '⏸' : '▶'}
             </button>
 
             <button
                 onClick={(e) => { e.stopPropagation(); stopTimer(); }}
-                className="ml-1 text-red-400 hover:text-red-300 transition-colors"
+                aria-label="Завершить"
+                className="ml-1 text-red-400 hover:text-red-300 transition-colors p-1"
                 title="Завершить"
             >
                 ⏹

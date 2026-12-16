@@ -1,37 +1,43 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { createBrowserRouter } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../sync/supabaseClient';
 import { db } from '../db/schema';
 import { syncData } from '../sync/syncEngine';
+import { SkeletonList } from '../components/Skeleton';
 
-// Убедитесь, что пути к файлам правильные!
 import AppLayout from './AppLayout';
 import LoginPage from '../pages/LoginPage';
-import TodayPage from '../pages/TodayPage';
-import CalendarPage from '../pages/CalendarPage';
-import WeekPage from '../pages/WeekPage';
-import MonthPage from '../pages/MonthPage';
-import YearPage from '../pages/YearPage';
-import PomodoroPage from '../pages/PomodoroPage';
-import StatsPage from '../pages/StatsPage';
-import SettingsPage from '../pages/SettingsPage';
-import HelpPage from '../pages/HelpPage';
-import SeriesList from '../pages/SeriesList';
-import NotesPage from '../pages/NotesPage';
-import EventsPage from '../pages/EventsPage';
+import LandingPage from '../pages/LandingPage';
+
+const TodayPage = lazy(() => import('../pages/TodayPage'));
+const CalendarPage = lazy(() => import('../pages/CalendarPage'));
+const WeekPage = lazy(() => import('../pages/WeekPage'));
+const MonthPage = lazy(() => import('../pages/MonthPage'));
+const YearPage = lazy(() => import('../pages/YearPage'));
+const PomodoroPage = lazy(() => import('../pages/PomodoroPage'));
+const StatsPage = lazy(() => import('../pages/StatsPage'));
+const SettingsPage = lazy(() => import('../pages/SettingsPage'));
+const HelpPage = lazy(() => import('../pages/HelpPage'));
+const SeriesList = lazy(() => import('../pages/SeriesList'));
+const NotesPage = lazy(() => import('../pages/NotesPage'));
+const EventsPage = lazy(() => import('../pages/EventsPage'));
+
+const withSuspense = (el: React.ReactNode) => (
+    <Suspense fallback={<div className="p-6"><SkeletonList count={3} /></div>}>
+        {el}
+    </Suspense>
+);
 
 function ProtectedLayout() {
-    const [session, setSession] = useState<any>(undefined);
-    const [isSyncing, setIsSyncing] = useState(false);
+    const [session, setSession] = useState<Session | null | undefined>(undefined);
     const [isBanned, setIsBanned] = useState(false);
 
     useEffect(() => {
-        // Жесткий таймаут: если за 3 секунды сессия не пришла — выкидываем на логин
         const timeout = setTimeout(() => {
             if (session === undefined) {
-                console.warn('Сессия зависла, перенаправляем на вход');
+                console.warn('Сессия зависла, показываем лендинг');
                 setSession(null);
-                setIsSyncing(false);
             }
         }, 3000);
 
@@ -67,22 +73,11 @@ function ProtectedLayout() {
 
     useEffect(() => {
         if (session) {
-            setIsSyncing(true);
-            // Таймаут для синхронизации: если синк висит больше 5 секунд, пускаем пользователя
-            const syncTimeout = setTimeout(() => {
-                console.warn('Синхронизация зависла, пускаем пользователя');
-                setIsSyncing(false);
-            }, 5000);
-
-            syncData()
+            syncData({ pull: true })
                 .catch((err) => {
                     if (err?.status === 403 || err?.message?.includes('403')) {
                         setIsBanned(true);
                     }
-                })
-                .finally(() => {
-                    clearTimeout(syncTimeout);
-                    setIsSyncing(false);
                 });
         }
     }, [session?.user?.id]);
@@ -118,16 +113,9 @@ function ProtectedLayout() {
         );
     }
 
+    // Если сессии нет — показываем лендинг вместо редиректа на /login
     if (!session) {
-        return <Navigate to="/login" replace />;
-    }
-
-    if (isSyncing) {
-        return (
-            <div className="h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 text-lg transition-colors">
-                Синхронизация данных...
-            </div>
-        );
+        return <LandingPage />;
     }
 
     return <AppLayout />;
@@ -142,18 +130,18 @@ export const router = createBrowserRouter([
         path: '/',
         element: <ProtectedLayout />,
         children: [
-            { index: true, element: <TodayPage /> },
-            { path: 'calendar', element: <CalendarPage /> },
-            { path: 'week', element: <WeekPage /> },
-            { path: 'month', element: <MonthPage /> },
-            { path: 'year', element: <YearPage /> },
-            { path: 'pomodoro', element: <PomodoroPage /> },
-            { path: 'stats', element: <StatsPage /> },
-            { path: 'settings', element: <SettingsPage /> },
-            { path: 'help', element: <HelpPage /> },
-            { path: 'series', element: <SeriesList /> },
-            { path: 'notes', element: <NotesPage /> },
-            { path: 'events', element: <EventsPage /> },
+            { index: true, element: withSuspense(<TodayPage />) },
+            { path: 'calendar', element: withSuspense(<CalendarPage />) },
+            { path: 'week', element: withSuspense(<WeekPage />) },
+            { path: 'month', element: withSuspense(<MonthPage />) },
+            { path: 'year', element: withSuspense(<YearPage />) },
+            { path: 'pomodoro', element: withSuspense(<PomodoroPage />) },
+            { path: 'stats', element: withSuspense(<StatsPage />) },
+            { path: 'settings', element: withSuspense(<SettingsPage />) },
+            { path: 'help', element: withSuspense(<HelpPage />) },
+            { path: 'series', element: withSuspense(<SeriesList />) },
+            { path: 'notes', element: withSuspense(<NotesPage />) },
+            { path: 'events', element: withSuspense(<EventsPage />) },
         ]
     }
 ]);

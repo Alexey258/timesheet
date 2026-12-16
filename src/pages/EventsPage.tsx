@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Event } from '../db/schema';
-import { syncData } from '../sync/syncEngine';
+import { scheduleSync } from '../sync/syncEngine';
 import { GlassCard } from '../components/GlassCard';
 import { PageHeader } from '../components/PageHeader';
 import EventEditModal from '../components/EventEditModal';
@@ -27,14 +27,14 @@ export default function EventsPage() {
             updatedAt: Date.now(),
         });
 
-        syncData().catch(console.error);
+        scheduleSync();
         setNewTitle('');
         setNewTime('12:00');
     };
 
     const deleteEvent = async (id: string) => {
         await db.events.update(id, { deletedAt: Date.now(), updatedAt: Date.now() });
-        syncData().catch(console.error);
+        scheduleSync();
     };
 
     const eventsByDay = allEvents.reduce((acc, event) => {

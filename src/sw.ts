@@ -27,7 +27,7 @@ registerRoute(
         plugins: [
             new ExpirationPlugin({
                 maxEntries: 60,
-                maxAgeSeconds: 30 * 24 * 60 * 60, // 30 дней
+                maxAgeSeconds: 30 * 24 * 60 * 60,
             }),
         ],
     })
@@ -41,24 +41,26 @@ registerRoute(
         plugins: [
             new ExpirationPlugin({
                 maxEntries: 60,
-                maxAgeSeconds: 30 * 24 * 60 * 60, // 30 дней
+                maxAgeSeconds: 30 * 24 * 60 * 60,
             }),
         ],
     })
 );
 
-// Кэширование Supabase API (только GET запросы) — NetworkFirst
+// Кэширование Supabase API (только GET, кроме /auth/v1/) — NetworkFirst
+// TTL 60 секунд, чтобы старые пустые ответы не жили долго
 registerRoute(
     ({ url, request }) =>
         url.origin.includes('supabase.co') &&
-        request.method === 'GET',
+        request.method === 'GET' &&
+        !url.pathname.startsWith('/auth/v1/'),
     new NetworkFirst({
         cacheName: 'supabase-api',
         networkTimeoutSeconds: 3,
         plugins: [
             new ExpirationPlugin({
                 maxEntries: 100,
-                maxAgeSeconds: 24 * 60 * 60, // 24 часа
+                maxAgeSeconds: 60,
             }),
         ],
     })
